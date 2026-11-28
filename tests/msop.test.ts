@@ -52,3 +52,25 @@ test("msop16", () => {
   const svgContent = convertCircuitJsonToPcbSvg(circuitJson)
   expect(svgContent).toMatchSvgSnapshot(import.meta.path, "msop16")
 })
+
+test("msop8 and msop10 number right-column pins counter-clockwise (bottom to top)", () => {
+  const pads8 = fp
+    .string("msop8")
+    .circuitJson()
+    .filter((el: any) => el.type === "pcb_smtpad") as any[]
+  const pin8 = (n: string) => pads8.find((p) => p.port_hints?.includes(n))
+  expect(pin8("1").x).toBeLessThan(0)
+  expect(pin8("1").y).toBeCloseTo(0.975, 5)
+  expect(pin8("4").y).toBeCloseTo(-0.975, 5)
+  expect(pin8("5").x).toBeGreaterThan(0)
+  expect(pin8("5").y).toBeCloseTo(-0.975, 5)
+  expect(pin8("8").y).toBeCloseTo(0.975, 5)
+
+  const pads10 = fp
+    .string("msop10")
+    .circuitJson()
+    .filter((el: any) => el.type === "pcb_smtpad") as any[]
+  const pin10 = (n: string) => pads10.find((p) => p.port_hints?.includes(n))
+  expect(pin10("6").y).toBeCloseTo(-1, 5)
+  expect(pin10("10").y).toBeCloseTo(1, 5)
+})
