@@ -1,4 +1,5 @@
-import type { AnyCircuitElement, PcbSmtPad } from "circuit-json"
+import type { AnyCircuitElement, PcbPlatedHole, PcbSmtPad } from "circuit-json"
+import { rotatePlatedHole } from "./rotate-plated-hole"
 import type { Pin1Location } from "./zod/pin1-location"
 
 type RightAngleRotation = 0 | 90 | 180 | 270
@@ -147,8 +148,10 @@ const rotateElements = (
     if (element.type === "pcb_smtpad")
       return rotateSmtPad(element as PcbSmtPad, rotation)
 
+    if (element.type === "pcb_plated_hole")
+      return rotatePlatedHole(element as PcbPlatedHole, rotation)
+
     if (
-      element.type === "pcb_plated_hole" ||
       element.type === "pcb_silkscreen_text" ||
       element.type === "pcb_fabrication_note_text"
     ) {
