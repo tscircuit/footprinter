@@ -12,6 +12,8 @@ export type OriginMode =
   | "centerright"
 
 import type { AnyCircuitElement } from "circuit-json"
+import { getCapsuleSpan } from "./get-capsule-span"
+import { getRotatedRectSpan } from "./get-rotated-rect-span"
 
 export const applyOrigin = (
   elements: AnyCircuitElement[],
@@ -50,15 +52,62 @@ export const applyOrigin = (
       let w = pad.shape === "circle" ? pad.radius * 2 : pad.width
       let h = pad.shape === "circle" ? pad.radius * 2 : pad.height
       if (pad.shape === "rotated_rect") {
-        const angle = (pad.ccw_rotation * Math.PI) / 180
-        const cos = Math.abs(Math.cos(angle))
-        const sin = Math.abs(Math.sin(angle))
-        ;[w, h] = [w * cos + h * sin, w * sin + h * cos]
+        ;[w, h] = getRotatedRectSpan({
+          width: w,
+          height: h,
+          ccwRotation: pad.ccw_rotation,
+        })
+      } else if (pad.shape === "rotated_pill") {
+        ;[w, h] = getCapsuleSpan({
+          width: w,
+          height: h,
+          ccwRotation: pad.ccw_rotation,
+        })
       }
       updateBounds(pad.x, pad.y, w, h)
     } else if (pad.type === "pcb_plated_hole") {
-      const d = pad.outer_diameter ?? pad.hole_diameter
-      updateBounds(pad.x, pad.y, d, d)
+      if (pad.shape === "hole_with_polygon_pad") {
+        const angle = ((pad.ccw_rotation ?? 0) * Math.PI) / 180
+        const cos = Math.cos(angle)
+        const sin = Math.sin(angle)
+        for (const point of pad.pad_outline) {
+          updateBounds(
+            pad.x + point.x * cos - point.y * sin,
+            pad.y + point.x * sin + point.y * cos,
+          )
+        }
+      } else if (
+        pad.shape === "circular_hole_with_rect_pad" ||
+        pad.shape === "pill_hole_with_rect_pad" ||
+        pad.shape === "rotated_pill_hole_with_rect_pad"
+      ) {
+        const [w, h] = getRotatedRectSpan({
+          width: pad.rect_pad_width,
+          height: pad.rect_pad_height,
+          ccwRotation: pad.rect_ccw_rotation,
+        })
+        updateBounds(pad.x, pad.y, w, h)
+      } else if (pad.shape === "pill") {
+        const [w, h] = getCapsuleSpan({
+          width: pad.outer_width,
+          height: pad.outer_height,
+          ccwRotation: pad.ccw_rotation,
+        })
+        updateBounds(pad.x, pad.y, w, h)
+      } else if (pad.shape === "oval") {
+        const angle = ((pad.ccw_rotation ?? 0) * Math.PI) / 180
+        const cos = Math.cos(angle)
+        const sin = Math.sin(angle)
+        updateBounds(
+          pad.x,
+          pad.y,
+          Math.hypot(pad.outer_width * cos, pad.outer_height * sin),
+          Math.hypot(pad.outer_width * sin, pad.outer_height * cos),
+        )
+      } else {
+        const d = pad.outer_diameter ?? pad.hole_diameter
+        updateBounds(pad.x, pad.y, d, d)
+      }
     }
   }
 
