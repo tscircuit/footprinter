@@ -93,13 +93,13 @@ const getSsopCoords = (parameters: {
   pl: number
   legsoutside: boolean
 }) => {
-  const { num_pins, pn, w, p } = parameters
+  const { num_pins, pn, w, p, pl, legsoutside } = parameters
   const ph = num_pins / 2
   const isLeft = pn <= ph
   const leftPinGaps = ph - 1
   const gs = p
   const h = gs * leftPinGaps
-  const padRowSpan = w + length.parse("0.2mm")
+  const padRowSpan = legsoutside ? w + pl : w + length.parse("0.2mm")
   const x = (isLeft ? -1 : 1) * (padRowSpan / 2)
 
   if (isLeft) {
