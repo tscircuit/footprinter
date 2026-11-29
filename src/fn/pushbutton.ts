@@ -14,7 +14,7 @@ export const pushbutton_def = base_def.extend({
   w: length.default(4.5),
   h: length.default(6.5),
   id: length.default(1),
-  od: length.default(1.2),
+  od: length.optional(),
 })
 
 export const pushbutton = (
@@ -25,12 +25,16 @@ export const pushbutton = (
   const width = parameters.w
   const height = parameters.h
   const holeDiameter = parameters.id
+  const outerDiameter = parameters.od ?? holeDiameter * 1.5
+  if (outerDiameter < holeDiameter) {
+    throw new Error("pushbutton od must be greater than or equal to id")
+  }
 
   const holes: AnyCircuitElement[] = [
-    platedhole(1, -width / 2, height / 2, holeDiameter, holeDiameter * 1.5),
-    platedhole(2, -width / 2, -height / 2, holeDiameter, holeDiameter * 1.5),
-    platedhole(3, width / 2, -height / 2, holeDiameter, holeDiameter * 1.5),
-    platedhole(4, width / 2, height / 2, holeDiameter, holeDiameter * 1.5),
+    platedhole(1, -width / 2, height / 2, holeDiameter, outerDiameter),
+    platedhole(2, -width / 2, -height / 2, holeDiameter, outerDiameter),
+    platedhole(3, width / 2, -height / 2, holeDiameter, outerDiameter),
+    platedhole(4, width / 2, height / 2, holeDiameter, outerDiameter),
   ]
 
   const silkscreenLines: AnyCircuitElement[] = [
@@ -60,7 +64,7 @@ export const pushbutton = (
     0.5,
   )
 
-  const padOuterRadius = (holeDiameter * 1.5) / 2
+  const padOuterRadius = outerDiameter / 2
   const pinRowSpanX = width
   const pinRowSpanY = height
   const padOuterHalfWidth = pinRowSpanX / 2 + padOuterRadius
