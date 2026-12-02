@@ -72,6 +72,13 @@ export const electrolytic = (
 ): { circuitJson: AnyCircuitElement[]; parameters: any } => {
   const parameters = electrolytic_def.parse(raw_params)
 
+  if (raw_params.od === undefined) {
+    parameters.od = Math.min(parameters.od, parameters.p * 0.8)
+    if (raw_params.id === undefined) {
+      parameters.id = Math.min(parameters.id, parameters.od / 2)
+    }
+  }
+
   const { p, id, od, d } = parameters
 
   const plated_holes = [
