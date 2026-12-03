@@ -85,6 +85,13 @@ export const getQuadSidePinCounts = (
         `Quad side pin counts left=${sidePinCounts.left}, top=${sidePinCounts.top}, right=${sidePinCounts.right}, bottom=${sidePinCounts.bottom} require ${total} pins, got ${parameters.num_pins}`,
       )
     }
+  } else if (
+    !Number.isInteger(defaultSidePinCount) ||
+    defaultSidePinCount <= 0
+  ) {
+    throw new Error(
+      `Quad pin count must be a positive multiple of 4 unless leftpins, toppins, rightpins, and bottompins are specified explicitly, got ${parameters.num_pins}`,
+    )
   }
 
   return sidePinCounts
