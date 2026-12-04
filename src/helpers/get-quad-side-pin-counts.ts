@@ -68,6 +68,12 @@ export const getQuadSidePinCounts = (
     parameters.topbottompins,
   ].some((value) => value !== undefined)
 
+  if (!hasExplicitSidePinCounts && !Number.isInteger(defaultSidePinCount)) {
+    throw new Error(
+      `Quad with ${parameters.num_pins} pins needs explicit side counts when num_pins is not divisible by 4. Set leftpins, toppins, rightpins and bottompins.`,
+    )
+  }
+
   if (hasExplicitSidePinCounts) {
     const entries = Object.entries(sidePinCounts)
     const invalidEntry = entries.find(
