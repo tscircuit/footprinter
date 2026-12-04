@@ -2,6 +2,14 @@ import { expect, test } from "bun:test"
 import { convertCircuitJsonToPcbSvg } from "circuit-to-svg"
 import { fp } from "../src/footprinter"
 
+test("quad families require explicit sides for an uneven pin count", () => {
+  for (const family of ["quad", "qfn", "qfp", "lqfp"]) {
+    expect(() => fp.string(`${family}10`).circuitJson()).toThrow(
+      /10 pins.*divisible by 4.*leftpins.*bottompins/,
+    )
+  }
+})
+
 test("qfn32", () => {
   const soup = fp.string("qfn32").circuitJson()
   const svgContent = convertCircuitJsonToPcbSvg(soup)
