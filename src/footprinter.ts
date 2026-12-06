@@ -638,6 +638,9 @@ export type Footprinter = {
   smdpads: (
     num_pins?: number,
   ) => FootprinterParamsBuilder<"p" | "pw" | "ph" | "centerpadwidth">
+  tripad: () => FootprinterParamsBuilder<
+    "w" | "h" | "p" | "pw" | "ph" | "lw" | "lh" | "cyw" | "cyh"
+  >
   pad: () => FootprinterParamsBuilder<"w" | "h"> & {
     params: () => any
     soup: () => AnySoupElement[]
