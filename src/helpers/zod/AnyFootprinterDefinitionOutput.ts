@@ -28,6 +28,7 @@ import { usbmicro_def } from "src/fn/usbmicro"
 import { z } from "zod"
 import { pad_def } from "../../fn/pad"
 import { smtpad_def } from "../../fn/smtpad"
+import { tripad_def } from "../../fn/tripad"
 import { passive_def } from "../passive-fn"
 
 export const any_footprinter_def = z.union([
@@ -61,6 +62,7 @@ export const any_footprinter_def = z.union([
   passive_def,
   pad_def,
   smtpad_def,
+  tripad_def,
 ])
 
 export type AnyFootprinterDefinitionOutput = z.infer<typeof any_footprinter_def>
