@@ -1,5 +1,6 @@
 import { axial_def } from "src/fn/axial"
 import { bga_def } from "src/fn/bga"
+import { customsmd3_def } from "src/fn/customsmd3"
 import { dfn_def } from "src/fn/dfn"
 import { dip_def } from "src/fn/dip"
 import { do219ad_def } from "src/fn/do219ad"
@@ -37,6 +38,7 @@ export const any_footprinter_def = z.union([
   qfn_def,
   axial_def,
   bga_def,
+  customsmd3_def,
   dfn_def,
   do219ad_def,
   dip_def,
