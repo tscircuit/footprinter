@@ -35,7 +35,7 @@ export const sot223 = (
       num_pins: numPins,
     })
     return {
-      circuitJson: soicWithoutParsing(parameters),
+      circuitJson: sot223_8(parameters),
       parameters: parameters,
     }
   }
@@ -184,11 +184,39 @@ export const sot223_4 = (parameters: z.infer<typeof sot223_def>) => {
   ]
 }
 
+// SOT-223-8 (e.g. Diodes ZXSBMR16PT8): 1.53mm lead pitch, pads 2.8mm x
+// 0.95mm centered 3.4mm from the package center (KiCad SOT-223-8)
 export const sot223_8_def = extendSoicDef({
-  p: "0.90mm",
-  w: "2.8mm",
+  p: "1.53mm",
+  w: "4mm",
+  pl: "2.8mm",
+  pw: "0.95mm",
   legsoutside: true,
 })
+
+const SOT223_8_BODY_LENGTH = 6.7
+
+const sot223_8 = (
+  parameters: z.infer<typeof sot223_8_def>,
+): AnyCircuitElement[] => {
+  const elements = soicWithoutParsing(parameters).filter(
+    (element) => element.type !== "pcb_courtyard_outline",
+  )
+  const padExtentX =
+    parameters.w / 2 + (parameters.legsoutside ? parameters.pl : 0)
+  const padExtentY =
+    ((parameters.num_pins / 2 - 1) * parameters.p + parameters.pw) / 2
+  const courtyard: PcbCourtyardRect = {
+    type: "pcb_courtyard_rect",
+    pcb_courtyard_rect_id: "",
+    pcb_component_id: "",
+    center: { x: 0, y: 0 },
+    width: 2 * (padExtentX + 0.25),
+    height: 2 * (Math.max(padExtentY, SOT223_8_BODY_LENGTH / 2) + 0.25),
+    layer: "top",
+  }
+  return [...elements, courtyard as AnyCircuitElement]
+}
 
 export const get2CcwSot2235Coords = (parameters: {
   h: number
