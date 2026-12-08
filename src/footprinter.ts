@@ -773,7 +773,9 @@ export const string = (
   ).replace(/^zh(\d+)(?=$|_)/, "jst$1_zh")
 
   const def_parts = modifiedDef
-    .split(/_(?!metric)/) // split on '_' not followed by 'metric'
+    // Keep the `1608_metric` size suffix attached to its size, but still split
+    // before a `metric1608` parameter (the string form of `.metric("1608")`).
+    .split(/_(?!metric(?:_|$))/)
     .map((s) => {
       const pin1LocationMatch = s.match(/^(pin1location)(\(.*\))$/i)
       if (pin1LocationMatch) {
