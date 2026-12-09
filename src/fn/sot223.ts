@@ -372,7 +372,7 @@ export const sot223_6 = (parameters: z.infer<typeof sot223_def>) => {
   for (let i = 1; i <= parameters.num_pins; i++) {
     const { x, y } = get2CcwSot2236Coords({
       h,
-      p: 1.3,
+      p: 1.27,
       pn: i,
       w,
     })
