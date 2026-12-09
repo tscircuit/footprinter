@@ -41,7 +41,7 @@ test("lcc numbers pins counter-clockwise from the top center pad", () => {
   expect(lcc20["1"]!.y).toBe(lcc20["2"]!.y)
 
   // KiCad PLCC-32_11.4x14.0mm_P1.27mm: 7 pins on top, pins 30 to 4
-  const lcc32 = getPadCenters("lcc32_p1.27mm_toppins7_leftpins9")
+  const lcc32 = getPadCenters("lcc32_p1.27mm_topbottompins7_leftrightpins9")
   const top32 = lcc32["1"]!.y
   expect(lcc32["1"]).toEqual({ x: 0, y: top32 })
   expect(lcc32["4"]).toEqual({ x: -3.81, y: top32 })
@@ -49,10 +49,10 @@ test("lcc numbers pins counter-clockwise from the top center pad", () => {
   expect(lcc32["5"]!.y).toBeLessThan(top32)
 
   const svgContent = convertCircuitJsonToPcbSvg(
-    fp.string("lcc32_p1.27mm_toppins7_leftpins9").circuitJson(),
+    fp.string("lcc32_p1.27mm_topbottompins7_leftrightpins9").circuitJson(),
   )
   expect(svgContent).toMatchSvgSnapshot(
     import.meta.path,
-    "lcc32_p1.27mm_toppins7_leftpins9",
+    "lcc32_p1.27mm_topbottompins7_leftrightpins9",
   )
 })
