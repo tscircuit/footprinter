@@ -56,12 +56,20 @@ export const potentiometer = (
   const y = Number.parseFloat(parameters.ca) / 2 + 0.15
   const x = Number.parseFloat(parameters.w)
   const od = Number.parseFloat(parameters.od) / 2 + 0.35
+  const padRadius = Number.parseFloat(parameters.od) / 2
+  // Fabs clip silkscreen that lands on exposed copper, so the body stubs above
+  // pin 1 and below pin 3 stop 0.2 mm (plus half the 0.1 mm stroke) before
+  // those pads.
+  const stubStartY = Math.min(
+    y,
+    Math.max(y - 1.75, Number.parseFloat(parameters.p) + padRadius + 0.25),
+  )
   const silkscreenBody: PcbSilkscreenPath = {
     type: "pcb_silkscreen_path",
     layer: "top",
     pcb_component_id: "",
     route: [
-      { x: 0, y: y - 1.75 },
+      { x: 0, y: stubStartY },
       { x: 0, y: y },
       { x: x, y: y },
       { x: x, y: od },
@@ -77,7 +85,7 @@ export const potentiometer = (
       { x: x, y: -od },
       { x: x, y: -y },
       { x: 0, y: -y },
-      { x: 0, y: -y + 1.75 },
+      { x: 0, y: -stubStartY },
     ],
     stroke_width: 0.1,
     pcb_silkscreen_path_id: "",
@@ -85,7 +93,6 @@ export const potentiometer = (
   const W = Number.parseFloat(parameters.w) / 2
   const silkscreenRefText: SilkscreenRef = silkscreenRef(W, y + 1, 0.5)
 
-  const padRadius = Number.parseFloat(parameters.od) / 2
   const pinRowSpanX = Number.parseFloat(parameters.h)
   const pinRowSpanY = Number.parseFloat(parameters.ca) / 2
   const courtyardMinX = -(padRadius + 0.25)
