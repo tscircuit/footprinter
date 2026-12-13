@@ -32,8 +32,11 @@ type PcbAlignmentElement = PcbSmtPad | PcbPlatedHole
 // The snapshots use KiCad's library from the last passing parity run and
 // the converter version that generated their Circuit JSON.
 const KICAD_FOOTPRINTS_REVISION = "a337146e090931ad1176e20ed0b7100990fac5fa"
-const KICAD_FOOTPRINTS_URL =
-  "https://gitlab.com/kicad/libraries/kicad-footprints"
+// KiCad's GitHub mirror of https://gitlab.com/kicad/libraries/kicad-footprints,
+// read at the same revision. gitlab.com rate-limits anonymous raw downloads
+// (HTTP 429), which failed the parity tests in CI.
+const KICAD_FOOTPRINTS_RAW_URL =
+  "https://raw.githubusercontent.com/KiCad/kicad-footprints"
 
 function signedPolygonArea(points: Point[]): number {
   let area = 0
@@ -351,7 +354,7 @@ export async function compareFootprinterVsKicad(
     .split("/")
     .map(encodeURIComponent)
     .join("/")
-  const kicadUrl = `${KICAD_FOOTPRINTS_URL}/-/raw/${KICAD_FOOTPRINTS_REVISION}/${kicadModPath}`
+  const kicadUrl = `${KICAD_FOOTPRINTS_RAW_URL}/${KICAD_FOOTPRINTS_REVISION}/${kicadModPath}`
   const normalizedFootprintName =
     kicadPath.split("/").pop()?.replace(".circuit.json", "") ?? "unknown"
 
