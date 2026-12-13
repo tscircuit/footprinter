@@ -17,6 +17,7 @@ import {
   type FootprinterStringOptions,
   resolvePassiveFootprintDefinition,
 } from "./helpers/resolve-passive-footprint-definition"
+import { splitFootprinterDefinition } from "./helpers/split-footprinter-definition"
 import type { AnyFootprinterDefinitionOutput } from "./helpers/zod/AnyFootprinterDefinitionOutput"
 import { type Pin1Location, pin1_location } from "./helpers/zod/pin1-location"
 
@@ -772,8 +773,7 @@ export const string = (
     options,
   ).replace(/^zh(\d+)(?=$|_)/, "jst$1_zh")
 
-  const def_parts = modifiedDef
-    .split(/_(?!metric)/) // split on '_' not followed by 'metric'
+  const def_parts = splitFootprinterDefinition(modifiedDef)
     .map((s) => {
       const pin1LocationMatch = s.match(/^(pin1location)(\(.*\))$/i)
       if (pin1LocationMatch) {
