@@ -25,6 +25,10 @@ export const pushbutton = (
   const width = parameters.w
   const height = parameters.h
   const holeDiameter = parameters.id
+  const padOuterRadius = (holeDiameter * 1.5) / 2
+  // Fabs clip silkscreen that lands on exposed copper, so the pin pair lines
+  // stop 0.2 mm (plus half the 0.1 mm stroke) before each pad.
+  const pinPairLineHalfHeight = Math.max(0, height / 2 - padOuterRadius - 0.25)
 
   const holes: AnyCircuitElement[] = [
     platedhole(1, -width / 2, height / 2, holeDiameter, holeDiameter * 1.5),
@@ -36,12 +40,12 @@ export const pushbutton = (
   const silkscreenLines: AnyCircuitElement[] = [
     // Vertical lines indicating connections
     silkscreenpath([
-      { x: -width / 2, y: -height / 2 },
-      { x: -width / 2, y: height / 2 },
+      { x: -width / 2, y: -pinPairLineHalfHeight },
+      { x: -width / 2, y: pinPairLineHalfHeight },
     ]),
     silkscreenpath([
-      { x: width / 2, y: -height / 2 },
-      { x: width / 2, y: height / 2 },
+      { x: width / 2, y: -pinPairLineHalfHeight },
+      { x: width / 2, y: pinPairLineHalfHeight },
     ]),
     // Center indicating latch
     silkscreenpath([
@@ -60,7 +64,6 @@ export const pushbutton = (
     0.5,
   )
 
-  const padOuterRadius = (holeDiameter * 1.5) / 2
   const pinRowSpanX = width
   const pinRowSpanY = height
   const padOuterHalfWidth = pinRowSpanX / 2 + padOuterRadius
