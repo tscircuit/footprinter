@@ -415,7 +415,7 @@ export const quad = (
             },
           ],
           type: "pcb_silkscreen_path",
-          stroke_width: 0,
+          stroke_width: 0.1,
         },
         {
           layer: "top",
