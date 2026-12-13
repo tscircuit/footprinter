@@ -9,6 +9,7 @@ import { silkscreenRef, type SilkscreenRef } from "src/helpers/silkscreenRef"
 import { length } from "circuit-json"
 import { base_def } from "../helpers/zod/base_def"
 import { createFabricationNoteDiodeFromCopperPads } from "../helpers/create-fabrication-note-diode"
+import { expandCourtyardRectToPads } from "../helpers/expand-courtyard-rect-to-pads"
 
 export const smc_def = base_def.extend({
   fn: z.string(),
@@ -66,12 +67,13 @@ export const smc = (
     layer: "top",
   }
 
+  const pads = smcWithoutParsing(parameters)
   return {
-    circuitJson: smcWithoutParsing(parameters).concat(
+    circuitJson: pads.concat(
       ...createFabricationNoteDiodeFromCopperPads(parameters),
       silkscreenLine as AnyCircuitElement,
       silkscreenRefText as AnyCircuitElement,
-      courtyard as AnyCircuitElement,
+      expandCourtyardRectToPads(courtyard, pads) as AnyCircuitElement,
     ),
     parameters,
   }
