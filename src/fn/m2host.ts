@@ -58,20 +58,20 @@ export const m2host = (
     height: cutoutWidth,
   }
 
-  const pin1MarkerPosition = {
-    x: -0.5,
-    y: startY,
-  }
+  const pin1Pad = pads[0] as PcbSmtPadRect
+  // Fabs clip silkscreen that lands on exposed copper, so the arrow tip stops
+  // 0.2 mm (plus half the 0.05 mm stroke) before pin 1's pad.
+  const pin1MarkerTipX = pin1Pad.x - pin1Pad.width / 2 - 0.2 - 0.05 / 2
 
   const pin1Marker: PcbSilkscreenPath = {
     type: "pcb_silkscreen_path",
     layer: "top",
     pcb_component_id: "pin_marker_1",
     route: [
-      { x: pin1MarkerPosition.x - 0.4, y: pin1MarkerPosition.y },
-      { x: pin1MarkerPosition.x - 0.7, y: pin1MarkerPosition.y + 0.3 },
-      { x: pin1MarkerPosition.x - 0.7, y: pin1MarkerPosition.y - 0.3 },
-      { x: pin1MarkerPosition.x - 0.4, y: pin1MarkerPosition.y },
+      { x: pin1MarkerTipX, y: pin1Pad.y },
+      { x: pin1MarkerTipX - 0.3, y: pin1Pad.y + 0.3 },
+      { x: pin1MarkerTipX - 0.3, y: pin1Pad.y - 0.3 },
+      { x: pin1MarkerTipX, y: pin1Pad.y },
     ],
     stroke_width: 0.05,
     pcb_silkscreen_path_id: "pin_marker_1",
