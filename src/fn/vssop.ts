@@ -122,20 +122,19 @@ export const vssop = (
     p,
   )
 
-  const pin1MarkerPosition = {
-    x: pin1Position.x - 0.8,
-    y: pin1Position.y,
-  }
+  // Keep the nominal marker position unless a longer pad reaches its tip.
+  const pin1ToeX = pin1Position.x - pl / 2
+  const markerTipX = Math.min(pin1Position.x - 1.2, pin1ToeX - 0.3)
 
   const pin1Marking: PcbSilkscreenPath = {
     type: "pcb_silkscreen_path",
     layer: "top",
     pcb_component_id: "pin_marker_1",
     route: [
-      { x: pin1MarkerPosition.x - 0.4, y: pin1MarkerPosition.y },
-      { x: pin1MarkerPosition.x - 0.7, y: pin1MarkerPosition.y + 0.3 },
-      { x: pin1MarkerPosition.x - 0.7, y: pin1MarkerPosition.y - 0.3 },
-      { x: pin1MarkerPosition.x - 0.4, y: pin1MarkerPosition.y },
+      { x: markerTipX, y: pin1Position.y },
+      { x: markerTipX - 0.3, y: pin1Position.y + 0.3 },
+      { x: markerTipX - 0.3, y: pin1Position.y - 0.3 },
+      { x: markerTipX, y: pin1Position.y },
     ],
     stroke_width: 0.05,
     pcb_silkscreen_path_id: "pin_marker_1",
@@ -148,7 +147,10 @@ export const vssop = (
   )
   const pinRowSpanY = (parameters.num_pins / 2 - 1) * p + pw
   const courtyardStepInnerHalfWidth = w / 2 + 0.25
-  const courtyardStepOuterHalfWidth = courtyardStepInnerHalfWidth + 1.43
+  const courtyardStepOuterHalfWidth = Math.max(
+    courtyardStepInnerHalfWidth + 1.43,
+    Math.abs(pin1ToeX) + 0.25,
+  )
   const courtyardStepInnerHalfHeight = pinRowSpanY / 2 + 0.255
   const courtyardStepOuterHalfHeight = h / 2 + 0.25
   const courtyard: PcbCourtyardOutline = {
