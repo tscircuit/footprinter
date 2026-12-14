@@ -7,9 +7,6 @@ export const applyNoSilkscreen = (
   if (!parameters.nosilkscreen) return elements
 
   return elements.filter((element) => {
-    return (
-      element.type !== "pcb_silkscreen_path" &&
-      element.type !== "pcb_silkscreen_text"
-    )
+    return !element.type.startsWith("pcb_silkscreen_")
   })
 }
