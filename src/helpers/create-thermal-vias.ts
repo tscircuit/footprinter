@@ -54,9 +54,19 @@ const createThermalVias = (
     )
   }
 
+  if ((grid.x > 1 || grid.y > 1) && pitch < outerDiameter) {
+    throw new Error(
+      "thermalviapitch must be greater than or equal to thermalviaod",
+    )
+  }
+
   const viaArrayWidth = (grid.x - 1) * pitch + outerDiameter
   const viaArrayHeight = (grid.y - 1) * pitch + outerDiameter
-  if (viaArrayWidth > thermalPad.width || viaArrayHeight > thermalPad.height) {
+  if (
+    !("width" in thermalPad && "height" in thermalPad) ||
+    viaArrayWidth > thermalPad.width ||
+    viaArrayHeight > thermalPad.height
+  ) {
     throw new Error("thermal via grid must fit inside thermalpad")
   }
 
