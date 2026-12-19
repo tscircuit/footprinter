@@ -81,12 +81,16 @@ export const createStandardFlatLeadDiodeDef = <const TName extends string>(
       markingwidth: nonnegativeLength.default(
         length.parse(defaults.markingwidth),
       ),
-      cathodepin: diodePin.default(1),
-      anodepin: diodePin.default(2),
+      cathodepin: diodePin.optional(),
+      anodepin: diodePin.optional(),
     })
     .strict()
     .superRefine((parameters, ctx) => {
-      if (parameters.cathodepin === parameters.anodepin) {
+      if (
+        parameters.cathodepin !== undefined &&
+        parameters.anodepin !== undefined &&
+        parameters.cathodepin === parameters.anodepin
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: "anode and cathode must use different pins",
@@ -170,7 +174,14 @@ export const createStandardFlatLeadDiodeDef = <const TName extends string>(
         string: _string,
         ...publicParameters
       } = parameters
-      return publicParameters
+      const cathodepin: 1 | 2 =
+        parameters.cathodepin ?? (parameters.anodepin === 1 ? 2 : 1)
+      const anodepin: 1 | 2 = cathodepin === 1 ? 2 : 1
+      return {
+        ...publicParameters,
+        cathodepin,
+        anodepin,
+      }
     })
 
 type StandardFlatLeadDiodeParameters = {
