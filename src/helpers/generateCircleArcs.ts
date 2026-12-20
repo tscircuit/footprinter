@@ -11,6 +11,17 @@ export const generateCircleArcs = (
   topArc: CircleArcPoint[]
   bottomArc: CircleArcPoint[]
 } => {
+  if (!Number.isFinite(radius) || radius <= 0) {
+    throw new RangeError(
+      `Circle arc radius must be positive and finite, got ${radius}`,
+    )
+  }
+  if (!Number.isFinite(segmentLength) || segmentLength <= 0) {
+    throw new RangeError(
+      `Circle arc segmentLength must be positive and finite, got ${segmentLength}`,
+    )
+  }
+
   const topArc: CircleArcPoint[] = []
   const bottomArc: CircleArcPoint[] = []
 

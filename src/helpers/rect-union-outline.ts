@@ -18,8 +18,17 @@ export const createRectUnionOutline = (
   }
 
   for (const bounds of rectBoundsFromOuterToInner) {
-    if (bounds.minX >= bounds.maxX || bounds.minY >= bounds.maxY) {
-      throw new Error("Each rectangle bound must have min < max on both axes")
+    if (
+      !Number.isFinite(bounds.minX) ||
+      !Number.isFinite(bounds.maxX) ||
+      !Number.isFinite(bounds.minY) ||
+      !Number.isFinite(bounds.maxY) ||
+      bounds.minX >= bounds.maxX ||
+      bounds.minY >= bounds.maxY
+    ) {
+      throw new Error(
+        "Each rectangle bound must be finite with min < max on both axes",
+      )
     }
   }
 

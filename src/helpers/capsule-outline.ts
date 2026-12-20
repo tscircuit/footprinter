@@ -22,16 +22,20 @@ export const createCapsuleOutline = (options: {
     orientation = "horizontal",
   } = options
 
-  if (straightHalfLength < 0) {
+  if (!Number.isFinite(centerX) || !Number.isFinite(centerY)) {
+    throw new Error("Capsule center coordinates must be finite")
+  }
+
+  if (!Number.isFinite(straightHalfLength) || straightHalfLength < 0) {
     throw new Error("Capsule straightHalfLength must be non-negative")
   }
 
-  if (radius <= 0) {
+  if (!Number.isFinite(radius) || radius <= 0) {
     throw new Error("Capsule radius must be positive")
   }
 
-  if (arcSegmentCount < 2) {
-    throw new Error("Capsule arcSegmentCount must be at least 2")
+  if (!Number.isInteger(arcSegmentCount) || arcSegmentCount < 2) {
+    throw new Error("Capsule arcSegmentCount must be an integer >= 2")
   }
 
   if (orientation === "horizontal") {
