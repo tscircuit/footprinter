@@ -64,10 +64,18 @@ export const rj45 = (
   rawParams: Rj45Def,
 ): { circuitJson: AnyCircuitElement[]; parameters: any } => {
   const hasLedPins = rawParams.ledpins === true || rawParams.num_pins === 14
+  const normalizedNumPins =
+    rawParams.num_pins === undefined
+      ? hasLedPins
+        ? 14
+        : 10
+      : rawParams.num_pins === 10 && rawParams.ledpins === true
+        ? 14
+        : rawParams.num_pins
   const parameters = rj45_def.parse({
     ...rawParams,
     ledpins: hasLedPins,
-    num_pins: hasLedPins ? 14 : 10,
+    num_pins: normalizedNumPins,
   })
   const {
     ledpins,
@@ -168,6 +176,7 @@ export const rj45 = (
   const copperLeft = Math.min(
     -shieldx - shieldod / 2,
     -holex - holed / 2,
+    -3.5 * p - od / 2,
     ledpins ? -ledx - ledp - od / 2 : 0,
   )
   const copperRight = -copperLeft

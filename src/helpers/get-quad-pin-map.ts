@@ -1,5 +1,5 @@
-import type { PinOrderSpecifier } from "./zod/pin-order-specifier"
 import type { QuadSidePinCounts } from "./get-quad-side-pin-counts"
+import type { PinOrderSpecifier } from "./zod/pin-order-specifier"
 
 /**
  * A counter-clockwise pin map is [1,2,3,4,5,6,7,8] for an 8-pin package
@@ -44,6 +44,9 @@ export const getQuadPinMap = ({
   startingpin?: PinOrderSpecifier[]
 }): number[] => {
   const pin_map: number[] = []
+  if (!Number.isFinite(num_pins) || num_pins <= 0) {
+    return [-1]
+  }
   const leftBottomPin = sidePinCounts.left
   const bottomLeftPin = leftBottomPin + 1
   const bottomRightPin = sidePinCounts.left + sidePinCounts.bottom
@@ -92,6 +95,9 @@ export const getQuadPinMap = ({
   }
 
   pin_map.push(-1) // the first index is meaningless
+
+  current_position_ccw_normal =
+    ((((current_position_ccw_normal - 1) % num_pins) + num_pins) % num_pins) + 1
 
   // Each iteration we move the current position to the next pin, if we're
   // going CCW this means incrementing, if we're going CW this means

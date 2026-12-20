@@ -9,16 +9,22 @@ export const createFabricationNoteCapacitor = (
   positivePadCenter: PadCenter,
   negativePadCenter: PadCenter,
 ): PcbFabricationNotePath[] => {
-  const size = Math.min(
-    0.6,
-    Math.hypot(
-      positivePadCenter.x - negativePadCenter.x,
-      positivePadCenter.y - negativePadCenter.y,
-    ) * 0.25,
-  )
-  const halfSize = size / 2
   const { x: px, y: py } = positivePadCenter
   const { x: nx, y: ny } = negativePadCenter
+  if (
+    !Number.isFinite(px) ||
+    !Number.isFinite(py) ||
+    !Number.isFinite(nx) ||
+    !Number.isFinite(ny)
+  ) {
+    return []
+  }
+
+  const size = Math.min(0.6, Math.hypot(px - nx, py - ny) * 0.25)
+  if (!Number.isFinite(size) || size <= 0) {
+    return []
+  }
+  const halfSize = size / 2
   return [
     {
       name: "positive_horizontal",
