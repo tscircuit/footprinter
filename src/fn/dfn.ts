@@ -3,17 +3,48 @@ import type {
   PcbCourtyardRect,
   PcbSilkscreenPath,
 } from "circuit-json"
-import { extendSoicDef, getCcwSoicCoords } from "./soic"
-import { rectpad } from "src/helpers/rectpad"
-import { pillpad } from "src/helpers/pillpad"
-import type { z } from "zod"
+import { length } from "circuit-json"
 import { CORNERS } from "src/helpers/corner"
+import { createThermalPad } from "src/helpers/create-thermal-pad"
+import { addThermalVias, thermalViaDef } from "src/helpers/create-thermal-vias"
+import { pillpad } from "src/helpers/pillpad"
+import { polygonpad } from "src/helpers/polygonpad"
+import { rectpad } from "src/helpers/rectpad"
 import { type SilkscreenRef, silkscreenRef } from "src/helpers/silkscreenRef"
 import { function_call } from "src/helpers/zod/function-call"
-import { createThermalPad } from "src/helpers/create-thermal-pad"
+import { z } from "zod"
+import { extendSoicDef, getCcwSoicCoords } from "./soic"
+
+const positiveMechanicalLength = length.refine((value) => value > 0, {
+  message: "DFN mechanical dimension must be positive",
+})
+const nonnegativeMechanicalLength = length.refine((value) => value >= 0, {
+  message: "DFN mechanical dimension must be non-negative",
+})
+
+/** Optional physical-package dimensions for an explicitly named DFN model. */
+export const dfn_mechanical_def = z.object({
+  bodywidth: positiveMechanicalLength.optional(),
+  bodylength: positiveMechanicalLength.optional(),
+  bodythickness: positiveMechanicalLength.optional(),
+  standoff: nonnegativeMechanicalLength.optional(),
+  terminalinset: nonnegativeMechanicalLength.optional(),
+  terminallength: positiveMechanicalLength.optional(),
+  terminalwidth: positiveMechanicalLength.optional(),
+  terminalpitch: positiveMechanicalLength.optional(),
+  terminalthickness: positiveMechanicalLength.optional(),
+  pin1terminalchamfer: nonnegativeMechanicalLength.optional(),
+  pin1markwidth: nonnegativeMechanicalLength.optional(),
+})
 
 export const dfn_def = extendSoicDef({})
+  .and(thermalViaDef)
+  .and(dfn_mechanical_def)
 export type DfnInput = z.input<typeof dfn_def> & {
+  /** Replace the four rectangular DFN pads with chamfered corner pads. */
+  cornerpads?: boolean
+  /** Length of the diagonal cut at each corner pad's inner corner. */
+  cornerpadcutlength?: string | number
   /** Omit nominal pad positions while preserving an even, regular pad grid. */
   missing?: string | Array<string | number>
 }
@@ -26,6 +57,11 @@ export type DfnInput = z.input<typeof dfn_def> & {
 export const dfn = (
   raw_params: DfnInput,
 ): { circuitJson: AnyCircuitElement[]; parameters: any } => {
+  const cornerpads = z.boolean().optional().parse(raw_params.cornerpads)
+  const cornerpadcutlength =
+    raw_params.cornerpadcutlength === undefined
+      ? undefined
+      : length.parse(raw_params.cornerpadcutlength)
   const missing = function_call.parse(raw_params.missing ?? [])
   if (missing.some((position) => typeof position !== "number")) {
     throw new Error("DFN missing positions must be pad numbers")
@@ -35,7 +71,33 @@ export const dfn = (
     throw new Error("DFN missing positions must not contain duplicates")
   }
 
-  const parameters = { ...dfn_def.parse(raw_params), missing: missingPositions }
+  const parameters = {
+    ...dfn_def.parse(raw_params),
+    cornerpads,
+    cornerpadcutlength,
+    missing: missingPositions,
+  }
+  if (
+    parameters.bodythickness !== undefined &&
+    parameters.standoff !== undefined &&
+    parameters.standoff >= parameters.bodythickness
+  ) {
+    throw new Error("DFN standoff must be less than bodythickness")
+  }
+  if (
+    parameters.terminalthickness !== undefined &&
+    parameters.bodythickness !== undefined &&
+    parameters.terminalthickness > parameters.bodythickness
+  ) {
+    throw new Error("DFN terminalthickness must not exceed bodythickness")
+  }
+  if (
+    parameters.pin1markwidth !== undefined &&
+    parameters.bodywidth !== undefined &&
+    parameters.pin1markwidth >= parameters.bodywidth / 2
+  ) {
+    throw new Error("DFN pin1markwidth must be less than half bodywidth")
+  }
   const nominalPinCount = parameters.num_pins
   if (
     missingPositions.some(
@@ -43,6 +105,24 @@ export const dfn = (
     )
   ) {
     throw new Error("DFN missing position is outside the nominal pad range")
+  }
+  if (cornerpads) {
+    if (
+      nominalPinCount !== 4 ||
+      missingPositions.length > 0 ||
+      parameters.pillpads
+    ) {
+      throw new Error(
+        "DFN corner pads require four nominal pads with none missing",
+      )
+    }
+    if (
+      cornerpadcutlength === undefined ||
+      cornerpadcutlength <= 0 ||
+      cornerpadcutlength > Math.min(parameters.pl, parameters.pw)
+    ) {
+      throw new Error("DFN corner pads require a valid cornerpadcutlength")
+    }
   }
 
   const missingPositionSet = new Set(missingPositions)
@@ -66,21 +146,44 @@ export const dfn = (
       widthincludeslegs: true,
     })
     maxPadExtentY = Math.max(maxPadExtentY, Math.abs(y) + parameters.pw / 2)
-    pads.push(
-      (parameters.pillpads ? pillpad : rectpad)(
-        outputPinNumber,
-        x,
-        y,
-        parameters.pl ?? "1mm",
-        parameters.pw ?? "0.6mm",
-        cornerRadius,
-      ),
-    )
+    if (cornerpads) {
+      const xDirection = Math.sign(x)
+      const yDirection = Math.sign(y)
+      const innerX = x - (xDirection * parameters.pl) / 2
+      const innerY = y - (yDirection * parameters.pw) / 2
+      const outerX = x + (xDirection * parameters.pl) / 2
+      const outerY = y + (yDirection * parameters.pw) / 2
+      pads.push(
+        polygonpad(outputPinNumber, [
+          { x: innerX, y: innerY + yDirection * cornerpadcutlength! },
+          { x: innerX, y: outerY },
+          { x: outerX, y: outerY },
+          { x: outerX, y: innerY },
+          { x: innerX + xDirection * cornerpadcutlength!, y: innerY },
+        ]),
+      )
+    } else {
+      pads.push(
+        (parameters.pillpads ? pillpad : rectpad)(
+          outputPinNumber,
+          x,
+          y,
+          parameters.pl ?? "1mm",
+          parameters.pw ?? "0.6mm",
+          cornerRadius,
+        ),
+      )
+    }
     outputPinNumber += 1
   }
 
   if (parameters.thermalpad) {
-    pads.push(createThermalPad(parameters.thermalpad))
+    pads.push(
+      createThermalPad(parameters.thermalpad, {
+        x: parameters.thermalpadcenteroffsetx,
+        y: parameters.thermalpadcenteroffsety,
+      }),
+    )
   }
 
   // The silkscreen is 4 corners and an arrow identifier for pin1
@@ -157,13 +260,15 @@ export const dfn = (
     layer: "top",
   }
 
+  const circuitJson = [
+    ...pads,
+    silkscreenRefText,
+    ...silkscreenPaths,
+    courtyard,
+  ] as AnyCircuitElement[]
+
   return {
-    circuitJson: [
-      ...pads,
-      silkscreenRefText,
-      ...silkscreenPaths,
-      courtyard,
-    ] as AnyCircuitElement[],
+    circuitJson: addThermalVias(circuitJson, parameters),
     parameters,
   }
 }
