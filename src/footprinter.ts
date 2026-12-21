@@ -4,32 +4,62 @@ import {
   length,
 } from "circuit-json"
 import * as FOOTPRINT_FN from "./fn"
+import type { BgaPinNumbering } from "./fn/bga"
+import type { PinrowPinNumbering } from "./fn/pinrow"
 import { applyNoRefDes } from "./helpers/apply-norefdes"
 import { applyNoSilkscreen } from "./helpers/apply-nosilkscreen"
 import { applyOrigin } from "./helpers/apply-origin"
 import { applyPin1Location } from "./helpers/apply-pin1-location"
+import { applyRounded } from "./helpers/apply-rounded"
 import { isNotNull } from "./helpers/is-not-null"
 import { footprintSizes } from "./helpers/passive-fn"
+import {
+  type FootprinterStringOptions,
+  resolvePassiveFootprintDefinition,
+} from "./helpers/resolve-passive-footprint-definition"
 import type { AnyFootprinterDefinitionOutput } from "./helpers/zod/AnyFootprinterDefinitionOutput"
 import { type Pin1Location, pin1_location } from "./helpers/zod/pin1-location"
 
+export type { BgaPinNumbering } from "./fn/bga"
+export type { PinrowPinNumbering } from "./fn/pinrow"
+export {
+  type FootprinterStringOptions,
+  type PassiveFootprintFamily,
+  resolvePassiveFootprintDefinition,
+} from "./helpers/resolve-passive-footprint-definition"
+
 type BaseOptionKey =
+  | "nonpolarized"
+  | "anodepin"
+  | "cathodepin"
   | "origin"
   | "norefdes"
   | "invert"
   | "faceup"
   | "nosilkscreen"
+  | "rounded"
   | "pin1location"
 
-export type FootprinterParamsBuilder<K extends string> = {
+export type FootprinterParamsBuilder<
+  K extends string,
+  PinNumbering extends string = BgaPinNumbering,
+> = {
   [P in K | BaseOptionKey | "params" | "soup" | "circuitJson"]: P extends
     | "params"
     | "soup"
     | "circuitJson"
     ? Footprinter[P]
     : P extends "pin1location"
-      ? (...location: Pin1Location) => FootprinterParamsBuilder<K>
-      : (v?: number | string | boolean) => FootprinterParamsBuilder<K>
+      ? (...location: Pin1Location) => FootprinterParamsBuilder<K, PinNumbering>
+      : P extends "rounded"
+        ? (radius: number | string) => FootprinterParamsBuilder<K, PinNumbering>
+        : P extends "pinnumbering"
+          ? (
+              convention: PinNumbering,
+            ) => FootprinterParamsBuilder<K, PinNumbering>
+          : (
+              v?: number | string | boolean,
+            ) => FootprinterParamsBuilder<K, PinNumbering>
 }
 
 type CommonPassiveOptionKey =
@@ -48,13 +78,41 @@ export type Footprinter = {
   dip: (
     num_pins?: number,
   ) => FootprinterParamsBuilder<"w" | "p" | "id" | "od" | "wide" | "narrow">
-  cap: () => FootprinterParamsBuilder<CommonPassiveOptionKey>
+  dpak: (
+    num_pins?: number,
+  ) => FootprinterParamsBuilder<
+    "p" | "pw" | "pl" | "tabw" | "tabh" | "span" | "w" | "h"
+  >
+  d2pak: (
+    num_pins?: number,
+  ) => FootprinterParamsBuilder<
+    "p" | "pw" | "pl" | "tabw" | "tabh" | "span" | "w" | "h"
+  >
+  to252: (
+    num_pins?: number,
+  ) => FootprinterParamsBuilder<
+    "p" | "pw" | "pl" | "tabw" | "tabh" | "span" | "w" | "h"
+  >
+  to263: (
+    num_pins?: number,
+  ) => FootprinterParamsBuilder<
+    "p" | "pw" | "pl" | "tabw" | "tabh" | "span" | "w" | "h"
+  >
+  cap: () => FootprinterParamsBuilder<
+    CommonPassiveOptionKey | "polarized" | "positivepin" | "negativepin"
+  >
   crystal: (
     num_pins?: number,
   ) => FootprinterParamsBuilder<"px" | "py" | "pw" | "ph">
   res: () => FootprinterParamsBuilder<CommonPassiveOptionKey>
   diode: () => FootprinterParamsBuilder<CommonPassiveOptionKey>
   led: () => FootprinterParamsBuilder<CommonPassiveOptionKey>
+  led2835: () => FootprinterParamsBuilder<
+    "p1w" | "p2w" | "ph" | "p1x" | "p2x" | "w" | "h"
+  >
+  led5050: () => FootprinterParamsBuilder<
+    "p" | "rowspan" | "pl" | "pw" | "w" | "h"
+  >
   lr: (num_pins?: number) => FootprinterParamsBuilder<"w" | "l" | "pl" | "pr">
   qfp: (
     num_pins?: number,
@@ -91,31 +149,137 @@ export type Footprinter = {
     | "trorigin"
     | "brorigin"
     | "circularpads"
+    | "pinnumbering"
   >
   qfn: (
     num_pins?: number,
-  ) => FootprinterParamsBuilder<"w" | "h" | "p" | "pillpads">
+  ) => FootprinterParamsBuilder<
+    | "w"
+    | "h"
+    | "p"
+    | "px"
+    | "py"
+    | "pw"
+    | "pl"
+    | "lrpw"
+    | "lrpl"
+    | "leftrightpadwidth"
+    | "leftrightpadlength"
+    | "leftpins"
+    | "toppins"
+    | "rightpins"
+    | "bottompins"
+    | "lrpins"
+    | "leftrightpins"
+    | "tbpins"
+    | "topbottompins"
+    | "thermalpad"
+    | "thermalpadcenteroffsetx"
+    | "thermalpadcenteroffsety"
+    | "thermalvias"
+    | "thermalviapitch"
+    | "thermalviaid"
+    | "thermalviaod"
+    | "pillpads"
+    | "grid"
+    | "rows"
+    | "rowgap"
+    | "rowspan"
+    | "staggered"
+    | "circularpads"
+    | "pinnumbering"
+    | "missing",
+    "ballcoords"
+  >
   tqfp: (
     num_pins?: number,
   ) => FootprinterParamsBuilder<"w" | "h" | "p" | "pillpads">
   soic: (
     num_pins?: number,
   ) => FootprinterParamsBuilder<
-    "w" | "p" | "pw" | "pl" | "id" | "od" | "pillpads" | "thermalpad"
+    | "w"
+    | "p"
+    | "pw"
+    | "pl"
+    | "id"
+    | "od"
+    | "pillpads"
+    | "thermalpad"
+    | "thermalpadcenteroffsetx"
+    | "thermalpadcenteroffsety"
   >
   mlp: (
     num_pins?: number,
   ) => FootprinterParamsBuilder<"w" | "h" | "p" | "pillpads">
   ssop: (
     num_pins?: number,
-  ) => FootprinterParamsBuilder<"w" | "p" | "thermalpad">
+  ) => FootprinterParamsBuilder<
+    | "bodywidth"
+    | "bodyheight"
+    | "bodythickness"
+    | "w"
+    | "p"
+    | "thermalpad"
+    | "thermalpadcenteroffsetx"
+    | "thermalpadcenteroffsety"
+  >
   tssop: (
     num_pins?: number,
-  ) => FootprinterParamsBuilder<"w" | "p" | "thermalpad">
+  ) => FootprinterParamsBuilder<
+    | "w"
+    | "p"
+    | "thermalpad"
+    | "thermalpadcenteroffsetx"
+    | "thermalpadcenteroffsety"
+  >
   dfn: (
     num_pins?: number,
   ) => FootprinterParamsBuilder<
-    "w" | "p" | "pw" | "pl" | "missing" | "pillpads" | "thermalpad"
+    | "w"
+    | "p"
+    | "pw"
+    | "pl"
+    | "missing"
+    | "pillpads"
+    | "thermalpad"
+    | "thermalpadcenteroffsetx"
+    | "thermalpadcenteroffsety"
+    | "thermalvias"
+    | "thermalviapitch"
+    | "thermalviaid"
+    | "thermalviaod"
+    | "cornerpads"
+    | "cornerpadcutlength"
+    | "bodywidth"
+    | "bodylength"
+    | "bodythickness"
+    | "standoff"
+    | "terminalinset"
+    | "terminallength"
+    | "terminalwidth"
+    | "terminalpitch"
+    | "terminalthickness"
+    | "pin1terminalchamfer"
+    | "pin1markwidth"
+  >
+  do219ad: () => FootprinterParamsBuilder<
+    | "p"
+    | "pw"
+    | "ph"
+    | "cyw"
+    | "cyh"
+    | "bodylength"
+    | "bodywidth"
+    | "bodyheight"
+    | "leadspan"
+    | "cathodelength"
+    | "cathodewidth"
+    | "anodelength"
+    | "anodewidth"
+    | "terminalthickness"
+    | "standoff"
+    | "taperinset"
+    | "markingwidth"
   >
   pinrow: (
     num_pins?: number,
@@ -126,6 +290,7 @@ export type Footprinter = {
     | "male"
     | "female"
     | "rows"
+    | "pinnumbering"
     | "smd"
     | "surfacemount"
     | "rightangle"
@@ -140,10 +305,72 @@ export type Footprinter = {
     | "nopinlabels"
     | "doublesidedpinlabel"
     | "bottomsidepinlabel"
+    | "silkscreenborder"
+    | "silkscreenlabel"
+    | "cyw"
+    | "cyh",
+    PinrowPinNumbering
   >
+  headermodule: (
+    num_pins?: number,
+  ) => FootprinterParamsBuilder<
+    | "p"
+    | "id"
+    | "od"
+    | "male"
+    | "female"
+    | "rows"
+    | "pinnumbering"
+    | "smd"
+    | "surfacemount"
+    | "rightangle"
+    | "pw"
+    | "pl"
+    | "pinlabeltextalignleft"
+    | "pinlabeltextaligncenter"
+    | "pinlabeltextalignright"
+    | "pinlabelverticallyinverted"
+    | "pinlabelorthogonal"
+    | "nosquareplating"
+    | "nopinlabels"
+    | "doublesidedpinlabel"
+    | "bottomsidepinlabel"
+    | "silkscreenborder"
+    | "silkscreenlabel"
+    | "cyw"
+    | "cyh",
+    PinrowPinNumbering
+  >
+  smdpinheader: (
+    num_pins?: number,
+  ) => FootprinterParamsBuilder<"p" | "py" | "pw" | "ph" | "bh">
   axial: () => FootprinterParamsBuilder<"p" | "id" | "od">
   radial: () => FootprinterParamsBuilder<
     "p" | "id" | "od" | "ceramic" | "electrolytic" | "polarized"
+  >
+  rj45: (
+    num_pins?: number,
+  ) => FootprinterParamsBuilder<
+    | "ledpins"
+    | "firstpinleft"
+    | "firstpintop"
+    | "p"
+    | "py"
+    | "id"
+    | "od"
+    | "shieldx"
+    | "shieldy"
+    | "shieldid"
+    | "shieldod"
+    | "holex"
+    | "holey"
+    | "holed"
+    | "ledx"
+    | "ledp"
+    | "ledy"
+    | "w"
+    | "h"
+    | "bodyy"
   >
   hc49: () => FootprinterParamsBuilder<"p" | "id" | "od" | "w" | "h">
   to220: () => FootprinterParamsBuilder<"w" | "h" | "p" | "id" | "od">
@@ -167,6 +394,9 @@ export type Footprinter = {
   sot23: () => FootprinterParamsBuilder<"w" | "h" | "pl" | "pw">
   sot25: () => FootprinterParamsBuilder<"w" | "h" | "pl" | "pw">
   sot: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
+  sot143: () => FootprinterParamsBuilder<
+    "w" | "h" | "p" | "px" | "pw" | "ph" | "pin1padwidth" | "pin1centeroffsetx"
+  >
   sot323: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
   sot89: () => FootprinterParamsBuilder<"w" | "p" | "pl" | "pw" | "h">
   sot343: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
@@ -175,7 +405,20 @@ export type Footprinter = {
   minimelf: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pw" | "pl">
   melf: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pw" | "pl">
   jst: () => FootprinterParamsBuilder<
-    "w" | "h" | "p" | "id" | "pw" | "pl" | "ph" | "sh"
+    | "w"
+    | "h"
+    | "p"
+    | "id"
+    | "pw"
+    | "pl"
+    | "ph"
+    | "sh"
+    | "smd"
+    | "mpx"
+    | "mpy"
+    | "mpw"
+    | "mpl"
+    | "mounttop"
   >
   micromelf: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pw" | "pl">
   ms013: () => FootprinterParamsBuilder<"w" | "p">
@@ -186,7 +429,23 @@ export type Footprinter = {
   lga: (
     num_pins?: number,
   ) => FootprinterParamsBuilder<
-    "grid" | "p" | "w" | "h" | "pl" | "pw" | "pillpads"
+    | "bodywidth"
+    | "bodyheight"
+    | "bodythickness"
+    | "grid"
+    | "p"
+    | "px"
+    | "py"
+    | "lrendpitch"
+    | "tbendpitch"
+    | "cw"
+    | "ccw"
+    | "startingpin"
+    | "w"
+    | "h"
+    | "pl"
+    | "pw"
+    | "pillpads"
   >
   sma: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
   smf: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
@@ -198,6 +457,25 @@ export type Footprinter = {
   electrolytic: () => FootprinterParamsBuilder<"d" | "p" | "id" | "od">
   sod923: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
   sod323: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
+  sod323he: () => FootprinterParamsBuilder<
+    | "p"
+    | "pw"
+    | "ph"
+    | "cyw"
+    | "cyh"
+    | "bodylength"
+    | "bodywidth"
+    | "bodyheight"
+    | "leadspan"
+    | "cathodelength"
+    | "cathodewidth"
+    | "anodelength"
+    | "anodewidth"
+    | "terminalthickness"
+    | "standoff"
+    | "taperinset"
+    | "markingwidth"
+  >
   sod80: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
   sod882: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
   sod882d: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
@@ -214,7 +492,9 @@ export type Footprinter = {
   to92: () => FootprinterParamsBuilder<"w" | "h" | "p" | "id" | "od" | "inline">
   to92s: () => FootprinterParamsBuilder<"w" | "h" | "p" | "id" | "od">
   to92l: () => FootprinterParamsBuilder<"w" | "h" | "p" | "id" | "od">
-  sot223: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
+  sot223: () => FootprinterParamsBuilder<
+    "w" | "h" | "p" | "pl" | "pw" | "tabpl" | "tabpw" | "taboffset"
+  >
   m2host: () => FootprinterParamsBuilder<never>
   son: (
     num_pins?: number,
@@ -233,10 +513,28 @@ export type Footprinter = {
   >
   vssop: (
     num_pins?: number,
-  ) => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw" | "thermalpad">
+  ) => FootprinterParamsBuilder<
+    | "w"
+    | "h"
+    | "p"
+    | "pl"
+    | "pw"
+    | "thermalpad"
+    | "thermalpadcenteroffsetx"
+    | "thermalpadcenteroffsety"
+  >
   msop: (
     num_pins?: number,
-  ) => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw" | "thermalpad">
+  ) => FootprinterParamsBuilder<
+    | "w"
+    | "h"
+    | "p"
+    | "pl"
+    | "pw"
+    | "thermalpad"
+    | "thermalpadcenteroffsetx"
+    | "thermalpadcenteroffsety"
+  >
   sot23w: () => FootprinterParamsBuilder<"w" | "h" | "p" | "pl" | "pw">
   pushbutton: () => FootprinterParamsBuilder<
     "tllabel" | "trlabel" | "bllabel" | "brlabel"
@@ -244,6 +542,41 @@ export type Footprinter = {
   smdpushbutton: (
     num_pins?: number,
   ) => FootprinterParamsBuilder<"px" | "py" | "pw" | "ph">
+  smdslideswitch: (
+    num_pins?: number,
+  ) => FootprinterParamsBuilder<
+    | "signalcols"
+    | "missing"
+    | "p"
+    | "pw"
+    | "pl"
+    | "mounty"
+    | "mpx"
+    | "mpy"
+    | "mpw"
+    | "mpl"
+    | "holex"
+    | "holey"
+    | "holed"
+    | "noholes"
+  >
+  fpc: (
+    num_pins?: number,
+  ) => FootprinterParamsBuilder<
+    | "p"
+    | "pw"
+    | "pl"
+    | "staggered"
+    | "reverse"
+    | "py"
+    | "toppl"
+    | "bottompl"
+    | "mpx"
+    | "mpy"
+    | "mounttop"
+    | "mpw"
+    | "mpl"
+  >
   stampboard: () => FootprinterParamsBuilder<
     | "w"
     | "h"
@@ -302,6 +635,9 @@ export type Footprinter = {
   platedhole: () => FootprinterParamsBuilder<
     "d" | "hd" | "r" | "hr" | "pd" | "pr"
   >
+  smdpads: (
+    num_pins?: number,
+  ) => FootprinterParamsBuilder<"p" | "pw" | "ph" | "centerpadwidth">
   pad: () => FootprinterParamsBuilder<"w" | "h"> & {
     params: () => any
     soup: () => AnySoupElement[]
@@ -310,6 +646,51 @@ export type Footprinter = {
   solderjumper: (
     num_pins?: number,
   ) => FootprinterParamsBuilder<"bridged" | "p" | "pw" | "ph">
+  usba: (
+    num_pins?: number,
+  ) => FootprinterParamsBuilder<
+    | "tht"
+    | "pinstart"
+    | "reverse"
+    | "p"
+    | "centerp"
+    | "id"
+    | "ring"
+    | "shieldspan"
+    | "shieldy"
+    | "shieldid"
+    | "shieldring"
+    | "w"
+    | "h"
+    | "bodybottom"
+  >
+  usbmicro: (
+    num_pins?: number,
+  ) => FootprinterParamsBuilder<
+    | "frontflange"
+    | "pinstart"
+    | "reverse"
+    | "p"
+    | "pw"
+    | "ph"
+    | "rowy"
+    | "rearspan"
+    | "reary"
+    | "rearhw"
+    | "rearhh"
+    | "rearring"
+    | "frontspan"
+    | "fronthw"
+    | "fronthh"
+    | "frontpw"
+    | "frontph"
+    | "tabspan"
+    | "tabpw"
+    | "tabph"
+    | "w"
+    | "bodytop"
+    | "bodybottom"
+  >
   usbcmidmount: (
     num_pins?: number,
   ) => FootprinterParamsBuilder<
@@ -334,6 +715,11 @@ export type Footprinter = {
     | "holex"
     | "holey"
     | "holed"
+    | "shelldepth"
+    | "shellwall"
+    | "cavitydepth"
+    | "tonguesetback"
+    | "tonguethickness"
     | "bodybottom"
   >
 
@@ -348,11 +734,23 @@ export type Footprinter = {
 const normalizeDefinition = (def: string): string => {
   return def
     .trim()
+    .replace(/^do-219ad(?=_|$)/i, "do219ad")
+    .replace(/^sod-323he(?=_|$)/i, "sod323he")
     .replace(/^pinheader(?=[\d_]|$)/i, "pinrow")
+    .replace(/^d2pak(\d+)(?=_|$)/i, "d2pak_$1")
+    .replace(/^to-252(?:-(\d+))?(?=_|$)/i, (_, pins) =>
+      pins ? `to252_${pins}` : "to252",
+    )
+    .replace(/^to-263(?:-(\d+))?(?=_|$)/i, (_, pins) =>
+      pins ? `to263_${pins}` : "to263",
+    )
+    .replace(/^sot-23(?:-(\d+))?(?=_|$)/i, (_, pins) =>
+      pins ? `sot23_${pins}` : "sot23",
+    )
     .replace(/^sot23-(\d+)(?=_|$)/i, "sot23_$1")
     .replace(/^sot-223-(\d+)(?=_|$)/i, "sot223_$1")
     .replace(/^to-220f-(\d+)(?=_|$)/i, "to220f_$1")
-    .replace(/^jst_(ph|sh|zh)_(\d+)(?=_|$)/i, "jst$2_$1")
+    .replace(/^jst_(ph|sh|zh|xh)_(\d+)(?=_|$)/i, "jst$2_$1")
 }
 
 const normalizeMicrometerLengths = (value: string): string =>
@@ -362,15 +760,17 @@ const normalizeMicrometerLengths = (value: string): string =>
       `${Number(length.parse(micrometerLength).toPrecision(12))}mm`,
   )
 
-export const string = (def: string): Footprinter => {
+export const string = (
+  def: string,
+  options: FootprinterStringOptions = {},
+): Footprinter => {
   let fp = footprinter()
   const normalizedDef = normalizeDefinition(def)
 
-  // The regex below automatically inserts a "res" prefix so forms like
-  // "0603_pw1.0_ph1.1" are understood without typing "res0603".
-  const modifiedDef = normalizedDef
-    .replace(/^((?:\d{4}|\d{5}))(?=$|_|x)/, "res$1")
-    .replace(/^zh(\d+)(?:$|_)/, "jst$1_zh")
+  const modifiedDef = resolvePassiveFootprintDefinition(
+    normalizedDef,
+    options,
+  ).replace(/^zh(\d+)(?=$|_)/, "jst$1_zh")
 
   const def_parts = modifiedDef
     .split(/_(?!metric)/) // split on '_' not followed by 'metric'
@@ -382,7 +782,12 @@ export const string = (def: string): Footprinter => {
           v: pin1LocationMatch[2],
         }
       }
-      const m = s.match(/([a-zA-Z]+)([\(\d\.\+\?].*)?/)
+      // Pin-indexed parameters such as p1w and p2x contain a digit in the
+      // parameter name. Require another value token after that name so a
+      // normal pitch such as p1mm is still parsed as p + 1mm.
+      const m = s.match(
+        /((?:(?:p\d+|pin1)[a-zA-Z]+(?=[\(\d\.\+\-\?]))|[a-zA-Z]+)([\(\d\.\+\-\?].*)?/,
+      )
       if (!m) return null
       const [, rawFn, v] = m
       if (!rawFn) return null
@@ -456,7 +861,11 @@ export const footprinter = (): Footprinter & {
                   ? pin1_location.parse(target.pin1location)
                   : undefined,
               )
-              return applyOrigin(circuitWithPin1Location, target.origin)
+              const circuitWithRoundedPads = applyRounded(
+                circuitWithPin1Location,
+                target.rounded,
+              )
+              return applyOrigin(circuitWithRoundedPads, target.origin)
             }
           }
 
