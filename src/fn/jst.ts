@@ -6,8 +6,8 @@ import {
 } from "circuit-json"
 import { z } from "zod"
 
-import { platedHoleWithRectPad } from "src/helpers/platedHoleWithRectPad"
 import { platedHolePill } from "src/helpers/platedHolePill"
+import { platedHoleWithRectPad } from "src/helpers/platedHoleWithRectPad"
 import { rectpad } from "src/helpers/rectpad"
 import { type SilkscreenRef, silkscreenRef } from "../helpers/silkscreenRef"
 import { base_def } from "../helpers/zod/base_def"
@@ -20,6 +20,24 @@ export const jst_def = base_def.extend({
   pl: length.optional(),
   w: length.optional(),
   h: length.optional(),
+  mpx: length
+    .optional()
+    .describe("center-to-center distance between the SMD mounting pads"),
+  mpy: length
+    .optional()
+    .describe("mounting-pad row distance from the signal-pad row"),
+  mpw: length.optional().describe("SMD mounting pad width"),
+  mpl: length.optional().describe("SMD mounting pad length"),
+  mounttop: z
+    .boolean()
+    .optional()
+    .describe("place SMD mounting pads above the signal-pad row"),
+  smd: z
+    .boolean()
+    .optional()
+    .describe(
+      "Generic surface-mount JST-style connector with one signal row and two mounting pads.",
+    ),
   sh: z
     .boolean()
     .optional()
@@ -41,13 +59,20 @@ export const jst_def = base_def.extend({
       "JST ZH (Through-hole) connector family. 1.5mm pitch wire-to-board.",
     ),
 
+  xh: z
+    .boolean()
+    .optional()
+    .describe(
+      "JST XH (Through-hole) connector family. 2.5mm pitch wire-to-board.",
+    ),
+
   string: z.string().optional(),
 })
 
 export type jstDef = z.input<typeof jst_def>
 
 // Variant type
-type JstVariant = "ph" | "sh" | "zh"
+type JstVariant = "ph" | "sh" | "smd" | "zh" | "xh"
 
 type Bounds = {
   minX: number
@@ -86,11 +111,10 @@ const modifyBoundsToIncludeRect = ({
 
 const variantDefaults: Record<JstVariant, any> = {
   ph: {
-    p: length.parse("2.2mm"),
-    id: length.parse("0.70mm"),
+    p: length.parse("2mm"),
+    id: length.parse("0.75mm"),
     pw: length.parse("1.20mm"),
-    pl: length.parse("1.20mm"),
-    w: length.parse("6mm"),
+    pl: length.parse("1.75mm"),
     h: length.parse("5mm"),
   },
   sh: {
@@ -100,6 +124,17 @@ const variantDefaults: Record<JstVariant, any> = {
     w: length.parse("5.8mm"),
     h: length.parse("7.8mm"),
   },
+  smd: {
+    p: length.parse("2mm"),
+    id: 0,
+    pw: length.parse("1mm"),
+    pl: length.parse("3mm"),
+    mpw: length.parse("1.8mm"),
+    mpl: length.parse("3mm"),
+    mpy: length.parse("2.5mm"),
+    w: length.parse("8mm"),
+    h: length.parse("5mm"),
+  },
   zh: {
     p: length.parse("1.5mm"),
     id: length.parse("0.73mm"),
@@ -108,12 +143,18 @@ const variantDefaults: Record<JstVariant, any> = {
     w: length.parse("3mm"),
     h: length.parse("3.5mm"),
   },
+  xh: {
+    p: length.parse("2.5mm"),
+    pw: length.parse("1.7mm"),
+  },
 }
 
 function getVariant(params: jstDef): JstVariant {
+  if (params.smd) return "smd"
   if (params.sh) return "sh"
   if (params.ph) return "ph"
   if (params.zh) return "zh"
+  if (params.xh) return "xh"
   return "ph"
 }
 
@@ -124,6 +165,11 @@ function generatePads({
   id,
   pw,
   pl,
+  mpx,
+  mpy,
+  mpw,
+  mpl,
+  mounttop,
 }: {
   variant: JstVariant
   numPins: number
@@ -131,6 +177,11 @@ function generatePads({
   id: number
   pw: number
   pl: number
+  mpx: number
+  mpy: number
+  mpw: number
+  mpl: number
+  mounttop: boolean
 }): {
   pads: AnyCircuitElement[]
   padBounds: Bounds
@@ -140,24 +191,55 @@ function generatePads({
   const padBounds = createEmptyBounds()
   let maxPadHalfY = 0
 
-  if (variant === "ph") {
+  if (variant === "smd") {
     const startX = -((numPins - 1) / 2) * p
     for (let i = 0; i < numPins; i++) {
       const x = startX + i * p
-      pads.push(
-        platedHoleWithRectPad({
-          pn: i + 1,
-          x,
-          y: 2,
-          holeDiameter: id,
-          rectPadWidth: pw,
-          rectPadHeight: pl,
-        }),
-      )
+      pads.push(rectpad(i + 1, x, 0, pw, pl))
       modifyBoundsToIncludeRect({
         bounds: padBounds,
         centerX: x,
-        centerY: 2,
+        centerY: 0,
+        width: pw,
+        height: pl,
+      })
+    }
+
+    const mountY = mpy === 0 ? 0 : (mounttop ? 1 : -1) * mpy
+    for (const [index, x] of [-mpx / 2, mpx / 2].entries()) {
+      pads.push(rectpad(numPins + index + 1, x, mountY, mpw, mpl))
+      modifyBoundsToIncludeRect({
+        bounds: padBounds,
+        centerX: x,
+        centerY: mountY,
+        width: mpw,
+        height: mpl,
+      })
+    }
+    maxPadHalfY = Math.max(pl / 2, mpl / 2)
+  } else if (variant === "ph") {
+    const startX = -((numPins - 1) / 2) * p
+    for (let i = 0; i < numPins; i++) {
+      const x = startX + i * p
+      if (i === 0) {
+        pads.push(
+          platedHoleWithRectPad({
+            pn: i + 1,
+            x,
+            y: 0,
+            holeDiameter: id,
+            rectPadWidth: pw,
+            rectPadHeight: pl,
+            rectBorderRadius: 0.1249998,
+          }),
+        )
+      } else {
+        pads.push(platedHolePill(i + 1, x, 0, id, pw, pl))
+      }
+      modifyBoundsToIncludeRect({
+        bounds: padBounds,
+        centerX: x,
+        centerY: 0,
         width: pw,
         height: pl,
       })
@@ -182,6 +264,34 @@ function generatePads({
         )
       } else {
         // Pins 2+: oval/pill pad
+        pads.push(platedHolePill(i + 1, x, 0, id, pw, pl))
+      }
+      modifyBoundsToIncludeRect({
+        bounds: padBounds,
+        centerX: x,
+        centerY: 0,
+        width: pw,
+        height: pl,
+      })
+      maxPadHalfY = Math.max(maxPadHalfY, pl / 2)
+    }
+  } else if (variant === "xh") {
+    const startX = -((numPins - 1) / 2) * p
+    for (let i = 0; i < numPins; i++) {
+      const x = startX + i * p
+      if (i === 0) {
+        pads.push(
+          platedHoleWithRectPad({
+            pn: i + 1,
+            x,
+            y: 0,
+            holeDiameter: id,
+            rectPadWidth: pw,
+            rectPadHeight: pl,
+            rectBorderRadius: 0.12500015,
+          }),
+        )
+      } else {
         pads.push(platedHolePill(i + 1, x, 0, id, pw, pl))
       }
       modifyBoundsToIncludeRect({
@@ -243,22 +353,40 @@ function generateSilkscreenBody({
   h: number
   numPins?: number
   p?: number
-}): PcbSilkscreenPath {
-  if (variant === "ph") {
-    return {
-      type: "pcb_silkscreen_path",
-      layer: "top",
-      pcb_component_id: "",
-      route: [
-        { x: -3, y: 3 },
-        { x: 3, y: 3 },
-        { x: 3, y: -2 },
-        { x: -3, y: -2 },
-        { x: -3, y: 3 },
-      ],
-      stroke_width: 0.1,
-      pcb_silkscreen_path_id: "",
-    }
+}): PcbSilkscreenPath[] {
+  const makeSilkscreenPath = (
+    route: { x: number; y: number }[],
+  ): PcbSilkscreenPath => ({
+    type: "pcb_silkscreen_path",
+    layer: "top",
+    pcb_component_id: "",
+    route,
+    stroke_width: 0.1,
+    pcb_silkscreen_path_id: "",
+  })
+
+  if (variant === "smd") {
+    return [
+      makeSilkscreenPath([
+        { x: -w / 2, y: -h / 2 },
+        { x: w / 2, y: -h / 2 },
+        { x: w / 2, y: h / 2 },
+        { x: -w / 2, y: h / 2 },
+        { x: -w / 2, y: -h / 2 },
+      ]),
+    ]
+  } else if (variant === "ph") {
+    const bodyTop = h / 2 + 0.5
+    const bodyBottom = bodyTop - h
+    return [
+      makeSilkscreenPath([
+        { x: -w / 2, y: bodyTop },
+        { x: w / 2, y: bodyTop },
+        { x: w / 2, y: bodyBottom },
+        { x: -w / 2, y: bodyBottom },
+        { x: -w / 2, y: bodyTop },
+      ]),
+    ]
   } else if (variant === "zh" && numPins && p) {
     const pinSpan = (numPins - 1) * p
     const bodyLeft = -pinSpan / 2 - 1.5
@@ -266,29 +394,77 @@ function generateSilkscreenBody({
     const bodyTop = -h / 2
     const bodyBottom = h / 2
 
-    return {
-      type: "pcb_silkscreen_path",
-      layer: "top",
-      pcb_component_id: "",
-      route: [
+    return [
+      makeSilkscreenPath([
         { x: bodyLeft, y: bodyTop },
         { x: bodyRight, y: bodyTop },
         { x: bodyRight, y: bodyBottom },
         { x: bodyLeft, y: bodyBottom },
         { x: bodyLeft, y: bodyTop },
-      ],
-      stroke_width: 0.1,
-      pcb_silkscreen_path_id: "",
+      ]),
+    ]
+  } else if (variant === "xh" && numPins && p) {
+    const startX = -((numPins - 1) / 2) * p
+    const pinXs = Array.from({ length: numPins }, (_, i) => startX + i * p)
+    const x1 = pinXs[0]
+    const xN = pinXs[numPins - 1]
+    const mid = (x1 + xN) / 2
+
+    const TOP_INNER = -2.75
+    const TOP_OUTER = -3.51
+    const BOT_OUTER = 2.46
+    const BOT_EAR = 2.75
+    const EAR_TOP = 1.5
+    const STEP_Y = 0.2
+
+    const makeRectPath = (x0: number, y0: number, x1r: number, y1r: number) =>
+      makeSilkscreenPath([
+        { x: x0, y: y0 },
+        { x: x1r, y: y0 },
+        { x: x1r, y: y1r },
+        { x: x0, y: y1r },
+        { x: x0, y: y0 },
+      ])
+
+    const paths: PcbSilkscreenPath[] = []
+
+    paths.push(makeRectPath(x1 - 2.56, BOT_OUTER, xN + 2.56, TOP_OUTER))
+
+    paths.push(
+      makeSilkscreenPath([
+        { x: x1 - 1.6, y: BOT_EAR },
+        { x: x1 - 2.85, y: BOT_EAR },
+        { x: x1 - 2.85, y: EAR_TOP },
+      ]),
+    )
+
+    paths.push(
+      makeSilkscreenPath([
+        { x: x1 - 2.55, y: STEP_Y },
+        { x: x1 - 1.8, y: STEP_Y },
+        { x: x1 - 1.8, y: TOP_INNER },
+        { x: mid, y: TOP_INNER },
+      ]),
+    )
+
+    paths.push(
+      makeSilkscreenPath([
+        { x: xN + 2.55, y: STEP_Y },
+        { x: xN + 1.8, y: STEP_Y },
+        { x: xN + 1.8, y: TOP_INNER },
+        { x: mid, y: TOP_INNER },
+      ]),
+    )
+
+    paths.push(makeRectPath(x1 - 2.55, 2.45, x1 - 0.75, 1.7))
+    if (xN - 0.75 > x1 + 0.75) {
+      paths.push(makeRectPath(x1 + 0.75, 2.45, xN - 0.75, 1.7))
     }
+    paths.push(makeRectPath(xN + 0.75, 2.45, xN + 2.55, 1.7))
+
+    return paths
   } else {
-    return {
-      type: "pcb_silkscreen_path",
-      layer: "top",
-      pcb_component_id: "",
-      route: [],
-      stroke_width: 0.1,
-      pcb_silkscreen_path_id: "",
-    }
+    return []
   }
 }
 
@@ -298,13 +474,6 @@ export const jst = (
   const params = jst_def.parse(raw_params)
   const variant = getVariant(params)
   const defaults = variantDefaults[variant]
-
-  const p = params.p ?? defaults.p
-  const id = params.id ?? defaults.id
-  const pw = params.pw ?? defaults.pw
-  const pl = params.pl ?? defaults.pl
-  const w = params.w ?? defaults.w
-  const h = params.h ?? defaults.h
 
   let numPins: number | undefined
 
@@ -337,6 +506,28 @@ export const jst = (
     )
   }
 
+  const p = params.p ?? defaults.p
+  const id =
+    params.id ?? (variant === "xh" ? (numPins === 2 ? 1.0 : 0.95) : defaults.id)
+  const pw = params.pw ?? defaults.pw
+  const pl =
+    params.pl ?? (variant === "xh" ? (numPins === 2 ? 2.0 : 1.95) : defaults.pl)
+  // PH bodies extend 2 mm beyond each outer pin center.
+  const defaultPhBodyWidth = (numPins - 1) * p + 4
+  const defaultWidth =
+    variant === "xh"
+      ? (numPins - 1) * p + 5.12
+      : variant === "ph"
+        ? defaultPhBodyWidth
+        : defaults.w
+  const w = params.w ?? defaultWidth
+  const h = params.h ?? (variant === "xh" ? 5.97 : defaults.h)
+
+  const mpx = params.mpx ?? (numPins - 1) * p + 3.4
+  const mpy = params.mpy ?? defaults.mpy ?? 0
+  const mpw = params.mpw ?? defaults.mpw ?? 0
+  const mpl = params.mpl ?? defaults.mpl ?? 0
+  const mounttop = params.mounttop ?? false
   const padGeometry = generatePads({
     variant,
     numPins,
@@ -344,19 +535,45 @@ export const jst = (
     id,
     pw,
     pl,
+    mpx,
+    mpy,
+    mpw,
+    mpl,
+    mounttop,
   })
   const { pads, padBounds, maxPadHalfY } = padGeometry
-  const silkscreenBody = generateSilkscreenBody({
+  const silkscreenWidth =
+    variant === "smd"
+      ? Math.max(
+          w,
+          2 * Math.max(Math.abs(padBounds.minX), Math.abs(padBounds.maxX)) +
+            0.4,
+        )
+      : w
+  const silkscreenHeight =
+    variant === "smd"
+      ? Math.max(
+          h,
+          2 * Math.max(Math.abs(padBounds.minY), Math.abs(padBounds.maxY)) +
+            0.4,
+        )
+      : h
+  const silkscreenBodies = generateSilkscreenBody({
     variant,
-    w,
-    h,
+    w: silkscreenWidth,
+    h: silkscreenHeight,
     numPins,
     p,
   })
-  const silkscreenRefText: SilkscreenRef = silkscreenRef(0, h / 2 + 1, 0.5)
+  const silkscreenRefText: SilkscreenRef = silkscreenRef(
+    0,
+    silkscreenHeight / 2 + 1,
+    0.5,
+  )
 
-  const silkscreenXs = silkscreenBody.route.map((point) => point.x)
-  const silkscreenYs = silkscreenBody.route.map((point) => point.y)
+  const allSilkscreenPoints = silkscreenBodies.flatMap((path) => path.route)
+  const silkscreenXs = allSilkscreenPoints.map((point) => point.x)
+  const silkscreenYs = allSilkscreenPoints.map((point) => point.y)
   const hasSilkscreenGeometry =
     silkscreenXs.length > 0 && silkscreenYs.length > 0
 
@@ -381,20 +598,41 @@ export const jst = (
   const crtMinY = featureMinY - courtyardRearClearanceY
   const crtMaxY = featureMaxY + courtyardFrontClearanceY
 
-  const courtyard: PcbCourtyardRect = {
-    type: "pcb_courtyard_rect",
-    pcb_courtyard_rect_id: "",
-    pcb_component_id: "",
-    center: { x: (crtMinX + crtMaxX) / 2, y: (crtMinY + crtMaxY) / 2 },
-    width: crtMaxX - crtMinX,
-    height: crtMaxY - crtMinY,
-    layer: "top",
-  }
+  const courtyard: PcbCourtyardRect =
+    variant === "ph"
+      ? {
+          type: "pcb_courtyard_rect",
+          pcb_courtyard_rect_id: "",
+          pcb_component_id: "",
+          center: { x: 0, y: -0.55 },
+          width: (numPins - 1) * p + 4.9,
+          height: 5.5,
+          layer: "top",
+        }
+      : variant === "xh"
+        ? {
+            type: "pcb_courtyard_rect",
+            pcb_courtyard_rect_id: "",
+            pcb_component_id: "",
+            center: { x: 0, y: -0.525 },
+            width: (numPins - 1) * p + 5.9,
+            height: 6.75,
+            layer: "top",
+          }
+        : {
+            type: "pcb_courtyard_rect",
+            pcb_courtyard_rect_id: "",
+            pcb_component_id: "",
+            center: { x: (crtMinX + crtMaxX) / 2, y: (crtMinY + crtMaxY) / 2 },
+            width: crtMaxX - crtMinX,
+            height: crtMaxY - crtMinY,
+            layer: "top",
+          }
 
   return {
     circuitJson: [
       ...pads,
-      silkscreenBody,
+      ...(silkscreenBodies as AnyCircuitElement[]),
       silkscreenRefText as AnyCircuitElement,
       courtyard as AnyCircuitElement,
     ],
@@ -409,7 +647,18 @@ export const jst = (
       num_pins: numPins,
       sh: variant === "sh",
       ph: variant === "ph",
+      smd: variant === "smd",
       zh: variant === "zh",
+      xh: variant === "xh",
+      ...(variant === "smd"
+        ? {
+            mpx,
+            mpy,
+            mpw,
+            mpl,
+            mounttop,
+          }
+        : {}),
     },
   }
 }

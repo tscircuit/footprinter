@@ -1,16 +1,91 @@
 import {
-  length,
   type AnyCircuitElement,
   type PcbFabricationNotePath,
   type PcbFabricationNoteText,
+  length,
 } from "circuit-json"
 import type { RectBounds } from "./rect-union-outline"
 
 type DiodeCopperPadBoundsParams = {
+  nonpolarized?: boolean
   p?: string | number
   pad_spacing?: string | number
   pl?: string | number
   pw?: string | number
+  cathodepin?: number
+  anodepin?: number
+}
+
+type DiodeFabricationNoteOptions = {
+  nonpolarized?: boolean
+  cathodePin?: number
+  anodePin?: number
+  idSuffix?: string
+}
+
+export const getCopperBounds = (
+  circuitJson: AnyCircuitElement[],
+): RectBounds => {
+  let minX = Number.POSITIVE_INFINITY
+  let maxX = Number.NEGATIVE_INFINITY
+  let minY = Number.POSITIVE_INFINITY
+  let maxY = Number.NEGATIVE_INFINITY
+
+  for (const element of circuitJson) {
+    if (element.type === "pcb_smtpad") {
+      minX = Math.min(minX, element.x - element.width / 2)
+      maxX = Math.max(maxX, element.x + element.width / 2)
+      minY = Math.min(minY, element.y - element.height / 2)
+      maxY = Math.max(maxY, element.y + element.height / 2)
+    }
+
+    if (element.type === "pcb_plated_hole") {
+      minX = Math.min(minX, element.x - element.outer_diameter / 2)
+      maxX = Math.max(maxX, element.x + element.outer_diameter / 2)
+      minY = Math.min(minY, element.y - element.outer_diameter / 2)
+      maxY = Math.max(maxY, element.y + element.outer_diameter / 2)
+    }
+  }
+
+  if (
+    !Number.isFinite(minX) ||
+    !Number.isFinite(maxX) ||
+    !Number.isFinite(minY) ||
+    !Number.isFinite(maxY)
+  ) {
+    throw new Error("Could not determine diode copper bounds")
+  }
+
+  return { minX, maxX, minY, maxY }
+}
+
+export const createFabricationNoteDiodeFromCircuitJson = (
+  circuitJson: AnyCircuitElement[],
+  options: DiodeFabricationNoteOptions = {},
+): AnyCircuitElement[] =>
+  createFabricationNoteDiode(getCopperBounds(circuitJson), options)
+
+export const getCathodePin = ({
+  anodePin,
+  cathodePin,
+}: DiodeFabricationNoteOptions): 1 | 2 => {
+  if (anodePin !== undefined && anodePin !== 1 && anodePin !== 2) {
+    throw new Error("Diode anode pin must be 1 or 2")
+  }
+  if (cathodePin !== undefined && cathodePin !== 1 && cathodePin !== 2) {
+    throw new Error("Diode cathode pin must be 1 or 2")
+  }
+
+  if (anodePin !== undefined && cathodePin !== undefined) {
+    if (anodePin === cathodePin) {
+      throw new Error("Diode anode and cathode cannot use the same pin")
+    }
+    return cathodePin
+  }
+
+  if (cathodePin !== undefined) return cathodePin
+  if (anodePin === 2) return 1
+  return 2
 }
 
 export const createFabricationNoteDiodeFromCopperPads = (
@@ -32,23 +107,36 @@ export const createFabricationNoteDiodeFromCopperPads = (
   const padLength = length.parse(parameters.pl)
   const padWidth = length.parse(parameters.pw)
 
-  return createFabricationNoteDiode({
-    minX: -padPitch / 2 - padLength / 2,
-    maxX: padPitch / 2 + padLength / 2,
-    minY: -padWidth / 2,
-    maxY: padWidth / 2,
-  })
+  return createFabricationNoteDiode(
+    {
+      minX: -padPitch / 2 - padLength / 2,
+      maxX: padPitch / 2 + padLength / 2,
+      minY: -padWidth / 2,
+      maxY: padWidth / 2,
+    },
+    {
+      nonpolarized: parameters.nonpolarized,
+      anodePin: parameters.anodepin,
+      cathodePin: parameters.cathodepin,
+    },
+  )
 }
 
 export const createFabricationNoteDiode = (
   bounds: RectBounds,
+  options: DiodeFabricationNoteOptions = {},
 ): AnyCircuitElement[] => {
+  if (options.nonpolarized) return []
+
   const elms: (PcbFabricationNotePath | PcbFabricationNoteText)[] = []
 
   const width = bounds.maxX - bounds.minX
   const height = bounds.maxY - bounds.minY
   const centerX = (bounds.minX + bounds.maxX) / 2
   const centerY = (bounds.minY + bounds.maxY) / 2
+  const cathodePin = getCathodePin(options)
+  const orientX =
+    cathodePin === 1 ? (x: number) => 2 * centerX - x : (x: number) => x
   const symbolHalfHeight = height * 0.28
   const symbolHeight = symbolHalfHeight * 2
   const maxSymbolWidth = width * 0.2
@@ -64,74 +152,92 @@ export const createFabricationNoteDiode = (
   const cathodeX = symbolMaxX - legLength
   const strokeWidth = Math.max(Math.min(width, height) * 0.035, 0.01)
   const fontSize = Math.max(Math.min(width, height) * 0.25, 0.1)
+  const getNoteId = (baseId: string) =>
+    options.idSuffix ? `${baseId}_${options.idSuffix}` : baseId
 
   elms.push(
     {
       type: "pcb_fabrication_note_path",
-      pcb_fabrication_note_path_id: "diode_fabrication_note_anode_leg",
+      pcb_fabrication_note_path_id: getNoteId(
+        "diode_fabrication_note_anode_leg",
+      ),
       pcb_component_id: "",
       layer: "top",
       stroke_width: strokeWidth,
       route: [
-        { x: symbolMinX, y: centerY },
-        { x: triangleBaseX, y: centerY },
+        { x: orientX(symbolMinX), y: centerY },
+        { x: orientX(triangleBaseX), y: centerY },
       ],
     },
     {
       type: "pcb_fabrication_note_path",
-      pcb_fabrication_note_path_id: "diode_fabrication_note_triangle",
+      pcb_fabrication_note_path_id: getNoteId(
+        "diode_fabrication_note_triangle",
+      ),
       pcb_component_id: "",
       layer: "top",
       stroke_width: strokeWidth,
       route: [
-        { x: triangleBaseX, y: centerY + symbolHalfHeight },
-        { x: cathodeX, y: centerY },
-        { x: triangleBaseX, y: centerY - symbolHalfHeight },
-        { x: triangleBaseX, y: centerY + symbolHalfHeight },
+        { x: orientX(triangleBaseX), y: centerY + symbolHalfHeight },
+        { x: orientX(cathodeX), y: centerY },
+        { x: orientX(triangleBaseX), y: centerY - symbolHalfHeight },
+        { x: orientX(triangleBaseX), y: centerY + symbolHalfHeight },
       ],
     },
     {
       type: "pcb_fabrication_note_path",
-      pcb_fabrication_note_path_id: "diode_fabrication_note_cathode",
+      pcb_fabrication_note_path_id: getNoteId("diode_fabrication_note_cathode"),
       pcb_component_id: "",
       layer: "top",
       stroke_width: strokeWidth,
       route: [
-        { x: cathodeX, y: centerY + symbolHalfHeight },
-        { x: cathodeX, y: centerY - symbolHalfHeight },
+        { x: orientX(cathodeX), y: centerY + symbolHalfHeight },
+        { x: orientX(cathodeX), y: centerY - symbolHalfHeight },
       ],
     },
     {
       type: "pcb_fabrication_note_path",
-      pcb_fabrication_note_path_id: "diode_fabrication_note_cathode_leg",
+      pcb_fabrication_note_path_id: getNoteId(
+        "diode_fabrication_note_cathode_leg",
+      ),
       pcb_component_id: "",
       layer: "top",
       stroke_width: strokeWidth,
       route: [
-        { x: cathodeX, y: centerY },
-        { x: symbolMaxX, y: centerY },
+        { x: orientX(cathodeX), y: centerY },
+        { x: orientX(symbolMaxX), y: centerY },
       ],
     },
     {
       type: "pcb_fabrication_note_text",
-      pcb_fabrication_note_text_id: "diode_fabrication_note_positive",
+      pcb_fabrication_note_text_id: getNoteId(
+        "diode_fabrication_note_positive",
+      ),
       pcb_component_id: "",
       layer: "top",
       font: "tscircuit2024",
       font_size: fontSize,
       text: "+",
-      anchor_position: { x: bounds.minX + width * 0.125, y: centerY },
+      anchor_position: {
+        x: orientX(bounds.minX + width * 0.125),
+        y: centerY,
+      },
       anchor_alignment: "center",
     },
     {
       type: "pcb_fabrication_note_text",
-      pcb_fabrication_note_text_id: "diode_fabrication_note_negative",
+      pcb_fabrication_note_text_id: getNoteId(
+        "diode_fabrication_note_negative",
+      ),
       pcb_component_id: "",
       layer: "top",
       font: "tscircuit2024",
       font_size: fontSize,
       text: "-",
-      anchor_position: { x: bounds.maxX - width * 0.125, y: centerY },
+      anchor_position: {
+        x: orientX(bounds.maxX - width * 0.125),
+        y: centerY,
+      },
       anchor_alignment: "center",
     },
   )
