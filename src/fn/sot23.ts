@@ -3,6 +3,7 @@ import type {
   PcbCourtyardOutline,
   PcbSilkscreenPath,
 } from "circuit-json"
+import { length } from "circuit-json"
 import { type SilkscreenRef, silkscreenRef } from "src/helpers/silkscreenRef"
 import { z } from "zod"
 import { rectpad } from "../helpers/rectpad"
@@ -50,11 +51,11 @@ const sot23_5CourtyardOutline = [
 export const sot23_def = base_def.extend({
   fn: z.string(),
   num_pins: z.number().default(3),
-  w: z.string().default("2.275mm"),
-  h: z.string().default("2.74mm"),
-  pl: z.string().default("1.325mm"),
-  pw: z.string().default("0.6mm"),
-  p: z.string().default("0.95mm"),
+  w: length.default(2.275),
+  h: length.default(2.74),
+  pl: length.default(1.325),
+  pw: length.default(0.6),
+  p: length.default(0.95),
   string: z.string().optional(),
 })
 
@@ -122,11 +123,7 @@ export const getCcwSot23Coords = (parameters: {
 
 export const sot23_3 = (parameters: z.infer<typeof sot23_def>) => {
   const pads: AnyCircuitElement[] = []
-  const w = Number.parseFloat(parameters.w)
-  const h = Number.parseFloat(parameters.h)
-  const pl = Number.parseFloat(parameters.pl)
-  const pw = Number.parseFloat(parameters.pw)
-  const p = Number.parseFloat(parameters.p)
+  const { w, h, pl, pw, p } = parameters
   const cornerRadius = parameters.rounded ?? Math.min(pl, pw) / 8
 
   for (let i = 0; i < parameters.num_pins; i++) {
@@ -140,11 +137,7 @@ export const sot23_3 = (parameters: z.infer<typeof sot23_def>) => {
     })
     pads.push(rectpad(i + 1, x, y, pl, pw, cornerRadius))
   }
-  const silkscreenRefText: SilkscreenRef = silkscreenRef(
-    0,
-    Number.parseInt(parameters.h),
-    0.3,
-  )
+  const silkscreenRefText: SilkscreenRef = silkscreenRef(0, Math.trunc(h), 0.3)
 
   const courtyard: PcbCourtyardOutline = {
     type: "pcb_courtyard_outline",
@@ -184,11 +177,7 @@ export const getCcwSot235Coords = (parameters: {
 
 export const sot23_5 = (parameters: z.infer<typeof sot23_def>) => {
   const pads: AnyCircuitElement[] = []
-  const w = Number.parseFloat(parameters.w)
-  const h = Number.parseFloat(parameters.h)
-  const p = Number.parseFloat(parameters.p)
-  const pl = Number.parseFloat(parameters.pl)
-  const pw = Number.parseFloat(parameters.pw)
+  const { w, h, p, pl, pw } = parameters
   const cornerRadius = parameters.rounded ?? Math.min(pl, pw) / 8
   for (let i = 1; i <= parameters.num_pins; i++) {
     const { x, y } = getCcwSot235Coords({

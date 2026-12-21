@@ -115,3 +115,32 @@ test("sot23_6", () => {
   const svgContent = convertCircuitJsonToPcbSvg(circuitJson)
   expect(svgContent).toMatchSvgSnapshot(import.meta.path, "sot23_6")
 })
+
+test("sot23_3 supports inch and mil units", () => {
+  const millimeterCircuitJson = fp
+    .string("sot23_3_w2.54mm_h2.74mm_p0.95mm_pw0.6mm_pl1.325mm")
+    .circuitJson()
+  const inchCircuitJson = fp
+    .string("sot23_3_w0.1in_h2.74mm_p0.95mm_pw0.6mm_pl1.325mm")
+    .circuitJson()
+  const milCircuitJson = fp
+    .string("sot23_3_w100mil_h2.74mm_p0.95mm_pw0.6mm_pl1.325mm")
+    .circuitJson()
+  const builderCircuitJson = fp()
+    .sot23()
+    .w(2.54)
+    .h(2.74)
+    .pw(0.6)
+    .pl(1.325)
+    .circuitJson()
+
+  expect(inchCircuitJson).toEqual(millimeterCircuitJson)
+  expect(milCircuitJson).toEqual(millimeterCircuitJson)
+  expect(builderCircuitJson).toEqual(millimeterCircuitJson)
+
+  const svgContent = convertCircuitJsonToPcbSvg(inchCircuitJson)
+  expect(svgContent).toMatchSvgSnapshot(
+    import.meta.path,
+    "sot23_3_inch_mil_units",
+  )
+})
