@@ -35,51 +35,63 @@ export const solderjumper = (params: {
   for (let i = 0; i < num_pins; i++) {
     pads.push(rectpad(i + 1, i * padSpacing, 0, padWidth, padHeight))
   }
-  let traces: AnyCircuitElement[] = []
+  const traces: AnyCircuitElement[] = []
   if (bridged) {
+    if (!/^\d+$/.test(bridged)) {
+      throw new Error(
+        `Invalid bridged value "${bridged}": expected pin numbers between 1 and ${num_pins}`,
+      )
+    }
     const pins = bridged.split("").map(Number)
-    if (pins.length > 1) {
-      for (let i = 0; i < pins.length - 1; i++) {
-        const from = pins[i]
-        const to = pins[i + 1]
-        if (
-          typeof from === "number" &&
-          typeof to === "number" &&
-          !isNaN(from) &&
-          !isNaN(to)
-        ) {
-          const xCenterFrom = (from - 1) * padSpacing
-          const xCenterTo = (to - 1) * padSpacing
+    if (pins.length < 2) {
+      throw new Error(
+        `Invalid bridged value "${bridged}": expected at least 2 pins to bridge`,
+      )
+    }
+    if (pins.some((pin) => pin < 1 || pin > num_pins)) {
+      throw new Error(
+        `Invalid bridged value "${bridged}": pin numbers must be between 1 and ${num_pins}`,
+      )
+    }
+    if (new Set(pins).size !== pins.length) {
+      throw new Error(
+        `Invalid bridged value "${bridged}": duplicate pin numbers are not allowed`,
+      )
+    }
+    for (let i = 0; i < pins.length - 1; i++) {
+      const from = pins[i]
+      const to = pins[i + 1]
+      if (from === undefined || to === undefined) continue
+      const xCenterFrom = (from - 1) * padSpacing
+      const xCenterTo = (to - 1) * padSpacing
 
-          const directionMult = Math.sign(xCenterTo - xCenterFrom)
+      const directionMult = Math.sign(xCenterTo - xCenterFrom)
 
-          const x1 = xCenterFrom + directionMult * (padWidth / 2)
-          const x2 = xCenterTo - directionMult * (padWidth / 2)
+      const x1 = xCenterFrom + directionMult * (padWidth / 2)
+      const x2 = xCenterTo - directionMult * (padWidth / 2)
 
-          traces.push({
-            type: "pcb_trace",
-            pcb_trace_id: "",
-            route: [
-              {
-                start_pcb_port_id: `{PIN${from}}`,
-                x: x1,
-                y: 0,
-                width: traceWidth,
-                layer: "top",
-                route_type: "wire",
-              },
-              {
-                end_pcb_port_id: `{PIN${to}}`,
-                x: x2,
-                y: 0,
-                width: traceWidth,
-                layer: "top",
-                route_type: "wire",
-              },
-            ],
-          })
-        }
-      }
+      traces.push({
+        type: "pcb_trace",
+        pcb_trace_id: "",
+        route: [
+          {
+            start_pcb_port_id: `{PIN${from}}`,
+            x: x1,
+            y: 0,
+            width: traceWidth,
+            layer: "top",
+            route_type: "wire",
+          },
+          {
+            end_pcb_port_id: `{PIN${to}}`,
+            x: x2,
+            y: 0,
+            width: traceWidth,
+            layer: "top",
+            route_type: "wire",
+          },
+        ],
+      })
     }
   }
   const outlineWidth = (num_pins - 1) * padSpacing + padWidth + 0.7
