@@ -3,6 +3,7 @@ import type { Pin1Location } from "./zod/pin1-location"
 
 type RightAngleRotation = 0 | 90 | 180 | 270
 type Point = { x: number; y: number }
+type Bounds = { minX: number; maxX: number; minY: number; maxY: number }
 
 const RIGHT_ANGLE_ROTATIONS: RightAngleRotation[] = [0, 90, 180, 270]
 
@@ -15,7 +16,27 @@ const rotatePoint = (point: Point, rotation: RightAngleRotation): Point => {
     case 270:
       return { x: point.y, y: -point.x }
     default:
-      return { ...point }
+      return { x: point.x, y: point.y }
+  }
+}
+
+/**
+ * Rotating every pad center just to measure the rotated bounding box is
+ * O(pads) per candidate rotation. The rotated bounds follow directly from the
+ * unrotated bounds (negation and swapping are exact for right angles), so the
+ * candidate check runs in O(1) on the already computed bounds.
+ */
+const rotateBounds = (bounds: Bounds, rotation: RightAngleRotation): Bounds => {
+  const { minX, maxX, minY, maxY } = bounds
+  switch (rotation) {
+    case 90:
+      return { minX: -maxY, maxX: -minY, minY: minX, maxY: maxX }
+    case 180:
+      return { minX: -maxX, maxX: -minX, minY: -maxY, maxY: -minY }
+    case 270:
+      return { minX: minY, maxX: maxY, minY: -maxX, maxY: -minX }
+    default:
+      return bounds
   }
 }
 
@@ -25,11 +46,19 @@ const getPadCenter = (pad: any): Point | null => {
   }
 
   if (Array.isArray(pad.points) && pad.points.length > 0) {
-    const xs = pad.points.map((point: Point) => point.x)
-    const ys = pad.points.map((point: Point) => point.y)
+    let minX = Number.POSITIVE_INFINITY
+    let maxX = Number.NEGATIVE_INFINITY
+    let minY = Number.POSITIVE_INFINITY
+    let maxY = Number.NEGATIVE_INFINITY
+    for (const point of pad.points) {
+      if (point.x < minX) minX = point.x
+      if (point.x > maxX) maxX = point.x
+      if (point.y < minY) minY = point.y
+      if (point.y > maxY) maxY = point.y
+    }
     return {
-      x: (Math.min(...xs) + Math.max(...xs)) / 2,
-      y: (Math.min(...ys) + Math.max(...ys)) / 2,
+      x: (minX + maxX) / 2,
+      y: (minY + maxY) / 2,
     }
   }
 
@@ -40,16 +69,11 @@ const isPin1 = (pad: any) =>
   pad.port_hints?.some((hint: unknown) => /^(?:pin)?1$/i.test(String(hint)))
 
 const pinMatchesLocation = (
-  padCenters: Point[],
+  bounds: Bounds,
   pin1Center: Point,
   [side, alignment]: Pin1Location,
 ) => {
-  const xs = padCenters.map((point) => point.x)
-  const ys = padCenters.map((point) => point.y)
-  const minX = Math.min(...xs)
-  const maxX = Math.max(...xs)
-  const minY = Math.min(...ys)
-  const maxY = Math.max(...ys)
+  const { minX, maxX, minY, maxY } = bounds
   const centerX = (minX + maxX) / 2
   const centerY = (minY + maxY) / 2
   const spanX = maxX - minX
@@ -120,6 +144,56 @@ const rotateSmtPad = (
   }
 }
 
+/**
+ * Clone JSON-like element data the way `structuredClone` does, but without its
+ * large per-call overhead. Reference cycles and repeated references inside an
+ * element are preserved through the `seen` map, so shared points keep sharing
+ * the same rotated copy (e.g. a route that repeats a point object).
+ */
+const cloneValue = (value: any, seen: Map<any, any>): any => {
+  if (value === null || typeof value !== "object") return value
+  const existing = seen.get(value)
+  if (existing !== undefined) return existing
+  if (Array.isArray(value)) {
+    const clone = new Array(value.length)
+    seen.set(value, clone)
+    for (let i = 0; i < value.length; i++) {
+      clone[i] = cloneValue(value[i], seen)
+    }
+    return clone
+  }
+  const clone: any = {}
+  seen.set(value, clone)
+  for (const key in value) {
+    clone[key] = cloneValue(value[key], seen)
+  }
+  return clone
+}
+
+/**
+ * Clone a single footprint element. Elements whose only nested field is the
+ * string array `port_hints` (pads, holes, ...) are copied directly; elements
+ * with nested geometry fall back to the generic graph-preserving clone.
+ */
+const cloneElement = (element: any): any => {
+  let hasNestedGeometry = false
+  for (const key in element) {
+    const value = element[key]
+    if (value === null || typeof value !== "object") continue
+    if (key === "port_hints" && Array.isArray(value)) continue
+    hasNestedGeometry = true
+    break
+  }
+  if (!hasNestedGeometry) {
+    const clone = { ...element }
+    if (Array.isArray(element.port_hints)) {
+      clone.port_hints = element.port_hints.slice()
+    }
+    return clone
+  }
+  return cloneValue(element, new Map())
+}
+
 const rotateElements = (
   elements: AnyCircuitElement[],
   rotation: RightAngleRotation,
@@ -127,7 +201,7 @@ const rotateElements = (
   if (rotation === 0) return elements
 
   return elements.map((sourceElement) => {
-    const element = structuredClone(sourceElement) as any
+    const element = cloneElement(sourceElement)
     if (typeof element.x === "number" && typeof element.y === "number") {
       const rotated = rotatePoint(element, rotation)
       element.x = rotated.x
@@ -176,26 +250,43 @@ export const applyPin1Location = (
 ): AnyCircuitElement[] => {
   if (!pin1Location) return elements
 
-  const pads = (elements as any[]).filter(
-    (element) =>
-      element.type === "pcb_smtpad" || element.type === "pcb_plated_hole",
-  )
-  const pin1 = pads.find(isPin1)
-  const padCenters = pads.map(getPadCenter).filter((point) => point !== null)
+  let pin1: any = undefined
+  let padCount = 0
+  const bounds: Bounds = {
+    minX: Number.POSITIVE_INFINITY,
+    maxX: Number.NEGATIVE_INFINITY,
+    minY: Number.POSITIVE_INFINITY,
+    maxY: Number.NEGATIVE_INFINITY,
+  }
+
+  for (const element of elements as any[]) {
+    if (element.type !== "pcb_smtpad" && element.type !== "pcb_plated_hole") {
+      continue
+    }
+    const center = getPadCenter(element)
+    if (center === null) continue
+    padCount++
+    if (center.x < bounds.minX) bounds.minX = center.x
+    if (center.x > bounds.maxX) bounds.maxX = center.x
+    if (center.y < bounds.minY) bounds.minY = center.y
+    if (center.y > bounds.maxY) bounds.maxY = center.y
+    if (pin1 === undefined && isPin1(element)) {
+      pin1 = element
+    }
+  }
+
   const pin1Center = pin1 ? getPadCenter(pin1) : null
 
-  if (!pin1 || !pin1Center || padCenters.length === 0) {
+  if (!pin1 || !pin1Center || padCount === 0) {
     throw new Error(
       `pin1location(${pin1Location.join(",")}) requires a footprint with a pad whose port_hints contain "1" or "pin1"`,
     )
   }
 
   const rotation = RIGHT_ANGLE_ROTATIONS.find((candidateRotation) => {
-    const rotatedPads = padCenters.map((point) =>
-      rotatePoint(point, candidateRotation),
-    )
+    const rotatedBounds = rotateBounds(bounds, candidateRotation)
     const rotatedPin1 = rotatePoint(pin1Center, candidateRotation)
-    return pinMatchesLocation(rotatedPads, rotatedPin1, pin1Location)
+    return pinMatchesLocation(rotatedBounds, rotatedPin1, pin1Location)
   })
 
   if (rotation === undefined) {

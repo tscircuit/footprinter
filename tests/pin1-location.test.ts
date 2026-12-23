@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { fp } from "../src/footprinter"
+import { applyPin1Location } from "../src/helpers/apply-pin1-location"
 
 const getPads = (
   circuitJson: ReturnType<ReturnType<typeof fp>["circuitJson"]>,
@@ -107,4 +108,41 @@ test("pin1location rejects invalid and mirrored-only locations", () => {
   expect(() =>
     fp.string("qfp16_pin1location(topside,left)").circuitJson(),
   ).toThrow(/cannot be reached with a rotation/)
+})
+
+test("applyPin1Location returns detached rotated elements without mutating the source", () => {
+  const source: any[] = [
+    {
+      type: "pcb_smtpad",
+      shape: "rect",
+      x: 1,
+      y: 1,
+      width: 1,
+      height: 2,
+      layer: "top",
+      pcb_smtpad_id: "",
+      port_hints: ["1"],
+    },
+    {
+      type: "pcb_smtpad",
+      shape: "rect",
+      x: 1,
+      y: 3,
+      width: 1,
+      height: 2,
+      layer: "top",
+      pcb_smtpad_id: "",
+      port_hints: ["2"],
+    },
+  ]
+  const before = JSON.stringify(source)
+  const rotated = applyPin1Location(source, ["topside", "left"]) as any[]
+
+  expect(JSON.stringify(source)).toBe(before)
+  expect(rotated[0]).not.toBe(source[0])
+  expect(rotated[0].port_hints).not.toBe(source[0].port_hints)
+  expect(rotated.map((pad) => [pad.x, pad.y])).toEqual([
+    [-1, -1],
+    [-1, -3],
+  ])
 })

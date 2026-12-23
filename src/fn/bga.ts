@@ -3,8 +3,6 @@ import type {
   PcbCourtyardOutline,
   PcbSmtPad,
 } from "circuit-json"
-import { rectpad } from "../helpers/rectpad"
-import { circlepad } from "../helpers/circlepad"
 import { ALPHABET } from "../helpers/zod/ALPHABET"
 import { z } from "zod"
 import { base_def } from "../helpers/zod/base_def"
@@ -151,18 +149,25 @@ export const bga = (
 
   // Rank only populated grid cells, independently of the physical traversal.
   // In particular, mirrored origins must not count missing cells backwards.
-  const populatedGridPositions = Array.from(
-    { length: grid.x * grid.y },
-    (_, index) => index + 1,
-  ).filter((position) => !missing_pin_nums_set.has(position))
+  // Storing the rank in a flat lookup table avoids materialising and sorting
+  // an intermediate array and hashing every cell through a Map.
+  const cellCount = grid.x * grid.y
+  const pinNumbers = new Int32Array(cellCount + 1)
+  let nextPinNumber = 0
   if (parameters.pinnumbering === "columnmajor") {
-    const columnOrder = (position: number) =>
-      ((position - 1) % grid.x) * grid.y + Math.floor((position - 1) / grid.x)
-    populatedGridPositions.sort((a, b) => columnOrder(a) - columnOrder(b))
+    for (let x = 0; x < grid.x; x++) {
+      for (let y = 0; y < grid.y; y++) {
+        const position = y * grid.x + x + 1
+        if (missing_pin_nums_set.has(position)) continue
+        pinNumbers[position] = ++nextPinNumber
+      }
+    }
+  } else {
+    for (let position = 1; position <= cellCount; position++) {
+      if (missing_pin_nums_set.has(position)) continue
+      pinNumbers[position] = ++nextPinNumber
+    }
   }
-  const pinNumbers = new Map(
-    populatedGridPositions.map((position, index) => [position, index + 1]),
-  )
 
   for (let y = 0; y < grid.y; y++) {
     for (let x = 0; x < grid.x; x++) {
@@ -192,22 +197,37 @@ export const bga = (
           break
       }
 
-      const pin_num = pinNumbers.get(pin_y * grid.x + pin_x + 1)
-      if (pin_num === undefined) continue
+      const pin_num = pinNumbers[pin_y * grid.x + pin_x + 1]
+      if (pin_num === 0) continue
 
       const ballCoordinate = `${parameters.rowLabels[pin_y]}${pin_x + 1}`
       const portHints =
         parameters.pinnumbering === "ballcoords"
           ? [ballCoordinate]
-          : [pin_num, ballCoordinate]
+          : [String(pin_num), ballCoordinate]
       pads.push(
         parameters.circularpads
-          ? circlepad(portHints, {
+          ? {
+              type: "pcb_smtpad",
               x: pad_x,
               y: pad_y,
               radius: pad / 2,
-            })
-          : rectpad(portHints, pad_x, pad_y, pad, pad),
+              layer: "top",
+              shape: "circle",
+              pcb_smtpad_id: "",
+              port_hints: portHints,
+            }
+          : {
+              type: "pcb_smtpad",
+              x: pad_x,
+              y: pad_y,
+              width: pad,
+              height: pad,
+              layer: "top",
+              shape: "rect",
+              pcb_smtpad_id: "",
+              port_hints: portHints,
+            },
       )
     }
   }
