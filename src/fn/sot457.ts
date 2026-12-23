@@ -106,28 +106,28 @@ const generateSot457Elements = (
     > = {
       1: ({ padWidth, padHeight }) =>
         rectpad(1, -pitch, pitch, padHeight, padWidth, cornerRadius),
-      2: ({ padWidth, padHeight }) =>
-        rectpad(2, -pitch, -pitch, padHeight, padWidth, cornerRadius),
-      3: ({ padWidth, padHeight }) =>
+      2: () =>
         pillpad(
-          3,
+          2,
           -pitch,
           0,
           parseDimension(params.pillw),
           parseDimension(params.pillh),
         ),
+      3: ({ padWidth, padHeight }) =>
+        rectpad(3, -pitch, -pitch, padHeight, padWidth, cornerRadius),
       4: ({ padWidth, padHeight }) =>
+        rectpad(4, pitch, -pitch, padHeight, padWidth, cornerRadius),
+      5: () =>
         pillpad(
-          4,
+          5,
           pitch,
           0,
           parseDimension(params.pillw),
           parseDimension(params.pillh),
         ),
-      5: ({ padWidth, padHeight }) =>
-        rectpad(5, pitch, pitch, padHeight, padWidth, cornerRadius),
       6: ({ padWidth, padHeight }) =>
-        rectpad(6, pitch, -pitch, padHeight, padWidth, cornerRadius),
+        rectpad(6, pitch, pitch, padHeight, padWidth, cornerRadius),
     }
 
     for (let i = 1; i <= params.num_pins; i++) {
