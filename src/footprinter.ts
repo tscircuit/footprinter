@@ -638,6 +638,19 @@ export type Footprinter = {
   smdpads: (
     num_pins?: number,
   ) => FootprinterParamsBuilder<"p" | "pw" | "ph" | "centerpadwidth">
+  customsmd3: () => FootprinterParamsBuilder<
+    | "sym"
+    | "eqsz"
+    | "w"
+    | "h"
+    | "r"
+    | "leftmost"
+    | "rightmost"
+    | "topmost"
+    | "bottommost"
+    | "center2centerdist"
+    | "edge2edgedist"
+  >
   pad: () => FootprinterParamsBuilder<"w" | "h"> & {
     params: () => any
     soup: () => AnySoupElement[]
@@ -775,11 +788,11 @@ export const string = (
   const def_parts = modifiedDef
     .split(/_(?!metric)/) // split on '_' not followed by 'metric'
     .map((s) => {
-      const pin1LocationMatch = s.match(/^(pin1location)(\(.*\))$/i)
-      if (pin1LocationMatch) {
+      const fnCallMatch = s.match(/^([a-zA-Z][a-zA-Z0-9]*)(\(.*\))$/)
+      if (fnCallMatch) {
         return {
-          fn: pin1LocationMatch[1]!.toLowerCase(),
-          v: pin1LocationMatch[2],
+          fn: fnCallMatch[1]!.toLowerCase(),
+          v: fnCallMatch[2],
         }
       }
       // Pin-indexed parameters such as p1w and p2x contain a digit in the
@@ -941,6 +954,25 @@ export const footprinter = (): Footprinter & {
             // handle dip_w or other invalid booleans
             if (!v && ["w", "h", "p"].includes(prop as string)) {
               // ignore
+            } else if (
+              prop === "center2centerdist" ||
+              prop === "edge2edgedist"
+            ) {
+              const entry =
+                values.length > 1
+                  ? values.map((val) =>
+                      typeof val === "string"
+                        ? normalizeMicrometerLengths(val)
+                        : val,
+                    )
+                  : (normalizedValue ?? true)
+              if (Array.isArray(target[prop])) {
+                target[prop].push(entry)
+              } else if (target[prop] !== undefined) {
+                target[prop] = [target[prop], entry]
+              } else {
+                target[prop] = [entry]
+              }
             } else {
               target[prop] =
                 prop === "pin1location" && values.length > 1
