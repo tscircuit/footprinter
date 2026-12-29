@@ -4,7 +4,7 @@ import { convertCircuitJsonToPcbSvg } from "circuit-to-svg"
 import { fp } from "../src/footprinter"
 
 for (const name of ["sma", "smb", "smc", "smf"]) {
-  test.failing(`${name} silkscreen bar is on the cathode side`, async () => {
+  test(`${name} silkscreen bar is on the cathode side`, async () => {
     const circuitJson = fp.string(name).circuitJson()
 
     await expect(convertCircuitJsonToPcbSvg(circuitJson)).toMatchSvgSnapshot(

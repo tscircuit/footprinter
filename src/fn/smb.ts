@@ -8,7 +8,10 @@ import { rectpad } from "../helpers/rectpad"
 import { silkscreenRef, type SilkscreenRef } from "src/helpers/silkscreenRef"
 import { length } from "circuit-json"
 import { base_def } from "../helpers/zod/base_def"
-import { createFabricationNoteDiodeFromCopperPads } from "../helpers/create-fabrication-note-diode"
+import {
+  createFabricationNoteDiodeFromCopperPads,
+  getCathodePin,
+} from "../helpers/create-fabrication-note-diode"
 
 export const smb_def = base_def.extend({
   fn: z.string(),
@@ -32,25 +35,32 @@ export const smb = (
     0.3,
   )
 
+  // The closed end of the silkscreen marks the cathode
+  const cathodePin = getCathodePin({
+    anodePin: parameters.anodepin,
+    cathodePin: parameters.cathodepin,
+  })
+  const cathodeSide = cathodePin === 1 ? -1 : 1
+
   const silkscreenLine: PcbSilkscreenPath = {
     type: "pcb_silkscreen_path",
     layer: "top",
     pcb_component_id: "",
     route: [
       {
-        x: length.parse(parameters.p) / 2,
+        x: (-cathodeSide * length.parse(parameters.p)) / 2,
         y: length.parse(parameters.h) / 2,
       },
       {
-        x: -length.parse(parameters.w) / 2 - 0.1,
+        x: cathodeSide * (length.parse(parameters.w) / 2 + 0.1),
         y: length.parse(parameters.h) / 2,
       },
       {
-        x: -length.parse(parameters.w) / 2 - 0.1,
+        x: cathodeSide * (length.parse(parameters.w) / 2 + 0.1),
         y: -length.parse(parameters.h) / 2,
       },
       {
-        x: length.parse(parameters.p) / 2,
+        x: (-cathodeSide * length.parse(parameters.p)) / 2,
         y: -length.parse(parameters.h) / 2,
       },
     ],
